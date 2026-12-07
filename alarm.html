@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>☀️ СВЕТОВОЙ БУДИЛЬНИК 2004 ☀️</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: Arial, Helvetica, sans-serif;
+    background: #000;
+    color: #ffcc00;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .screen { display: none; min-height: 100%; }
+  .screen.on { display: block; }
+
+  /* ---------- НАСТРОЙКИ (в стиле сайта, но тёмные, чтобы не слепить ночью) ---------- */
+  #setup { padding: 12px; }
+  .wrap {
+    max-width: 560px;
+    margin: 0 auto;
+    background: #000033;
+    border: 10px ridge silver;
+    box-shadow: 10px 10px 0 #330000;
+  }
+  header {
+    background: linear-gradient(#550000, #994400, #aa7700);
+    color: #ffff99;
+    text-align: center;
+    padding: 14px 8px;
+    border-bottom: 8px double #ff6600;
+  }
+  h1 { margin: 0; font-size: clamp(26px, 7vw, 42px); text-shadow: 3px 3px #000; transform: rotate(-1.5deg); }
+  header small { display: block; margin-top: 6px; color: #ffcc66; }
+  .body { padding: 14px; }
+  .row { margin: 0 0 16px; }
+  label { display: block; font-weight: bold; margin-bottom: 6px; color: #ff9933; }
+  input[type=time] {
+    font-family: "Courier New", monospace;
+    font-size: 44px;
+    width: 100%;
+    padding: 6px 10px;
+    background: #000;
+    color: #ff3300;
+    border: 5px inset #666;
+    text-align: center;
+  }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chips button {
+    flex: 1 1 70px;
+    padding: 10px 4px;
+    font-size: 17px;
+    font-weight: bold;
+    background: #222;
+    color: #ffcc00;
+    border: 4px outset #888;
+    cursor: pointer;
+  }
+  .chips button.sel { background: #ff6600; color: #000; border-style: inset; }
+  .check { display: flex; align-items: center; gap: 10px; font-weight: bold; color: #ffcc00; cursor: pointer; }
+  .check input { width: 26px; height: 26px; }
+  .big {
+    display: block;
+    width: 100%;
+    margin: 10px 0;
+    padding: 16px;
+    font-size: 22px;
+    font-weight: bold;
+    cursor: pointer;
+    border: 6px outset #fff;
+  }
+  .big:active { border-style: inset; }
+  .go { background: #ff6600; color: #000; }
+  .test { background: #333; color: #ffcc00; border-color: #888; font-size: 18px; }
+  .hint {
+    background: #111;
+    border: 4px dotted #ff6600;
+    color: #ccc;
+    padding: 10px 12px;
+    font-size: 14px;
+    line-height: 1.45;
+  }
+  .hint b { color: #ffcc00; }
+  .back { display: block; text-align: center; margin: 12px 0 4px; color: #66ccff; }
+  #summary { text-align: center; color: #ffcc66; min-height: 1.3em; }
+
+  /* ---------- НОЧЬ: почти чёрный экран ---------- */
+  #night {
+    position: fixed; inset: 0;
+    background: #000;
+    display: none;
+    align-items: center; justify-content: center; flex-direction: column;
+    text-align: center;
+    cursor: pointer;
+    user-select: none;
+  }
+  #night.on { display: flex; }
+  #nightClock {
+    font-family: "Courier New", monospace;
+    font-size: clamp(48px, 18vw, 120px);
+    color: #3a0800;            /* очень тусклый красный — не мешает спать */
+    letter-spacing: 2px;
+  }
+  #nightInfo { color: #2a0600; font-size: 16px; margin-top: 8px; }
+  #nightWarn { color: #551100; font-size: 13px; margin-top: 18px; max-width: 320px; padding: 0 12px; }
+
+  /* ---------- РАССВЕТ ---------- */
+  #sun {
+    position: fixed; inset: 0;
+    display: none;
+    flex-direction: column; align-items: center; justify-content: flex-end;
+    padding-bottom: max(40px, env(safe-area-inset-bottom));
+    background: #000;
+  }
+  #sun.on { display: flex; }
+  #sunClock {
+    font-family: "Courier New", monospace;
+    font-size: clamp(48px, 16vw, 110px);
+    font-weight: bold;
+    margin-bottom: auto;
+    margin-top: 18vh;
+    transition: color 2s;
+  }
+  #wakeBtns { display: none; width: min(90vw, 420px); }
+  #wakeBtns.on { display: block; }
+  #wakeBtns .big { background: #fff8e0; color: #aa3300; border-color: #ffcc66; }
+  #wakeBtns .snooze { background: #ffe0a0; color: #663300; font-size: 18px; }
+  #sunStop {
+    background: none; border: none; font-size: 15px; cursor: pointer;
+    padding: 10px; opacity: .6;
+  }
+</style>
+</head>
+<body>
+
+<!-- ===================== НАСТРОЙКИ ===================== -->
+<div id="setup" class="screen on">
+  <div class="wrap">
+    <header>
+      <h1>☀️ СВЕТОВОЙ БУДИЛЬНИК ☀️</h1>
+      <small>просыпайся как в 2004-м, но от солнышка</small>
+    </header>
+    <div class="body">
+      <div class="row">
+        <label for="wakeTime">⏰ Во сколько проснуться:</label>
+        <input type="time" id="wakeTime" value="07:00">
+      </div>
+
+      <div class="row">
+        <label>🌅 Сколько длится рассвет:</label>
+        <div class="chips" id="durChips">
+          <button data-v="10">10 мин</button>
+          <button data-v="20">20 мин</button>
+          <button data-v="30">30 мин</button>
+          <button data-v="45">45 мин</button>
+        </div>
+      </div>
+
+      <div class="row">
+        <label class="check"><input type="checkbox" id="useSound" checked> 🔔 В конце рассвета — мелодия</label>
+      </div>
+
+      <p id="summary"></p>
+
+      <button class="big go" id="startBtn">🌙 СПОКОЙНОЙ НОЧИ — ЗАПУСТИТЬ</button>
+      <button class="big test" id="testBtn">🧪 Показать рассвет за 1 минуту</button>
+
+      <div class="hint">
+        <b>Как пользоваться:</b><br>
+        1. Поставь яркость экрана на <b>максимум</b> и отключи авто-яркость (ночью экран всё равно чёрный).<br>
+        2. Поставь телефон на зарядку <b>экраном к себе</b>.<br>
+        3. Нажми «Запустить» и не закрывай вкладку — страница сама не даст экрану погаснуть.<br>
+        4. За выбранное время до подъёма экран начнёт медленно светлеть: тёмно-красный → оранжевый → тёплый белый.<br>
+        <b>На iPhone:</b> выключи беззвучный режим, иначе мелодии не будет. Свет сработает в любом случае.<br>
+        <b>Подстраховка:</b> для важных подъёмов оставь и обычный будильник.
+      </div>
+
+      <a class="back" href="index.html">⬅ назад на СУПЕР-САЙТ</a>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== НОЧЬ ===================== -->
+<div id="night" title="Нажми дважды, чтобы отменить">
+  <div id="nightClock">--:--</div>
+  <div id="nightInfo"></div>
+  <div id="nightWarn"></div>
+</div>
+
+<!-- ===================== РАССВЕТ ===================== -->
+<div id="sun">
+  <div id="sunClock">--:--</div>
+  <div id="wakeBtns">
+    <button class="big" id="awakeBtn">😎 Я ПРОСНУЛСЯ</button>
+    <button class="big snooze" id="snoozeBtn">😴 Ещё 5 минуточек</button>
+  </div>
+  <button id="sunStop">выключить</button>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const STORE = 'lightAlarm.v1';
+  const MIN = 60 * 1000;
+
+  // ---------- настройки ----------
+  const saved = JSON.parse(localStorage.getItem(STORE) || '{}');
+  let duration = saved.duration || 30;           // минуты
+  $('wakeTime').value = saved.wake || '07:00';
+  $('useSound').checked = saved.sound !== false;
+
+  function save() {
+    localStorage.setItem(STORE, JSON.stringify({
+      wake: $('wakeTime').value, duration, sound: $('useSound').checked
+    }));
+  }
+  function renderChips() {
+    document.querySelectorAll('#durChips button').forEach(b =>
+      b.classList.toggle('sel', +b.dataset.v === duration));
+  }
+  $('durChips').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    duration = +b.dataset.v; renderChips(); save(); renderSummary();
+  });
+  $('wakeTime').addEventListener('input', () => { save(); renderSummary(); });
+  $('useSound').addEventListener('change', save);
+
+  const pad = n => String(n).padStart(2, '0');
+  const hm = d => pad(d.getHours()) + ':' + pad(d.getMinutes());
+
+  function nextWake() {
+    const [h, m] = $('wakeTime').value.split(':').map(Number);
+    const d = new Date(); d.setHours(h, m, 0, 0);
+    if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1);
+    return d.getTime();
+  }
+  function renderSummary() {
+    const wake = nextWake();
+    const left = wake - Date.now();
+    const h = Math.floor(left / 3600000), m = Math.floor(left % 3600000 / MIN);
+    $('summary').textContent =
+      `Рассвет начнётся в ${hm(new Date(wake - duration * MIN))}, ` +
+      `подъём в ${hm(new Date(wake))} — через ${h} ч ${m} мин`;
+  }
+  renderChips(); renderSummary();
+  setInterval(() => { if ($('setup').classList.contains('on')) renderSummary(); }, 15000);
+
+  // ---------- цвета рассвета ----------
+  // от полной темноты через красный и оранжевый к тёплому белому
+  const STOPS = [
+    [0.00, [0, 0, 0]],
+    [0.12, [28, 2, 0]],
+    [0.28, [80, 10, 0]],
+    [0.45, [150, 35, 5]],
+    [0.62, [220, 85, 15]],
+    [0.78, [255, 150, 50]],
+    [0.90, [255, 205, 130]],
+    [1.00, [255, 244, 225]],
+  ];
+  function colorAt(p) {
+    p = Math.min(1, Math.max(0, p));
+    for (let i = 1; i < STOPS.length; i++) {
+      const [p1, c1] = STOPS[i];
+      if (p <= p1) {
+        const [p0, c0] = STOPS[i - 1];
+        const t = (p - p0) / (p1 - p0);
+        return c0.map((v, k) => Math.round(v + (c1[k] - v) * t));
+      }
+    }
+    return STOPS[STOPS.length - 1][1];
+  }
+  const rgb = c => `rgb(${c[0]},${c[1]},${c[2]})`;
+
+  function paintSun(p) {
+    // небо отстаёт от солнца, солнце поднимается снизу и растёт
+    const sky = colorAt(p * 0.92);
+    const core = colorAt(Math.min(1, p * 1.15 + 0.05));
+    const sunY = 115 - p * 75;                 // % от верха: из-за края экрана к центру
+    const r = 35 + p * 85;                     // радиус свечения
+    $('sun').style.background =
+      `radial-gradient(circle at 50% ${sunY}%, ${rgb(core)} 0%, ${rgb(sky)} ${r}%)`;
+    const txt = p > 0.7 ? [140, 60, 10] : colorAt(Math.min(1, p + 0.25));
+    $('sunClock').style.color = rgb(txt);
+    $('sunStop').style.color = rgb(txt);
+  }
+
+  // ---------- звук (генерируется прямо в браузере) ----------
+  let ctx = null, keepAlive = null, melodyTimer = null, master = null;
+  function unlockAudio() {
+    try {
+      ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+      ctx.resume();
+      if (!keepAlive) {               // почти неслышный тон, чтобы звук не «засыпал» за ночь
+        keepAlive = ctx.createOscillator();
+        const g = ctx.createGain(); g.gain.value = 0.00001;
+        keepAlive.connect(g).connect(ctx.destination); keepAlive.start();
+      }
+    } catch (e) { ctx = null; }
+  }
+  function chime(t, freq, vol) {
+    const o = ctx.createOscillator(), o2 = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine'; o.frequency.value = freq;
+    o2.type = 'sine'; o2.frequency.value = freq * 2.01;
+    const g2 = ctx.createGain(); g2.gain.value = 0.25;
+    o.connect(g); o2.connect(g2).connect(g); g.connect(master);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 2.2);
+    o.start(t); o2.start(t); o.stop(t + 2.3); o2.stop(t + 2.3);
+  }
+  function startMelody() {
+    if (!ctx || !$('useSound').checked) return;
+    ctx.resume();
+    stopMelody();
+    master = ctx.createGain(); master.connect(ctx.destination);
+    // громкость плавно растёт около минуты
+    master.gain.setValueAtTime(0.05, ctx.currentTime);
+    master.gain.linearRampToValueAtTime(0.9, ctx.currentTime + 60);
+    const notes = [523.25, 659.25, 783.99, 1046.5, 783.99, 659.25]; // до-ми-соль, мягкое арпеджио
+    let round = 0;
+    const play = () => {
+      const t = ctx.currentTime + 0.05;
+      notes.forEach((f, i) => chime(t + i * 0.45, f * (round % 4 === 3 ? 0.89 : 1), 0.35));
+      round++;
+    };
+    play();
+    melodyTimer = setInterval(play, 4500);
+  }
+  function stopMelody() {
+    clearInterval(melodyTimer); melodyTimer = null;
+    if (master) { try { master.gain.cancelScheduledValues(0); master.gain.value = 0; master.disconnect(); } catch (e) {} master = null; }
+  }
+
+  // ---------- экран не гаснет ----------
+  let wakeLock = null, wantLock = false;
+  async function lockScreen() {
+    wantLock = true;
+    if (!('wakeLock' in navigator)) return false;
+    try {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+      return true;
+    } catch (e) { return false; }
+  }
+  function unlockScreen() {
+    wantLock = false;
+    if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && wantLock && !wakeLock) lockScreen();
+    if (document.visibilityState === 'visible' && ctx) ctx.resume();
+  });
+  function goFullscreen() {
+    const el = document.documentElement;
+    const f = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (f) { try { const r = f.call(el); if (r && r.catch) r.catch(() => {}); } catch (e) {} }
+  }
+  function exitFullscreen() {
+    const f = document.exitFullscreen || document.webkitExitFullscreen;
+    if (f && (document.fullscreenElement || document.webkitFullscreenElement)) {
+      try { const r = f.call(document); if (r && r.catch) r.catch(() => {}); } catch (e) {}
+    }
+  }
+
+  // ---------- основной цикл ----------
+  // state: wakeAt — момент подъёма; startAt — начало рассвета
+  let run = null, raf = null, tick = null;
+
+  function show(id) {
+    ['setup', 'night', 'sun'].forEach(s => $(s).classList.toggle('on', s === id));
+  }
+
+  async function arm(wakeAt, startAt) {
+    unlockAudio();
+    goFullscreen();
+    const ok = await lockScreen();
+    run = { wakeAt, startAt, rang: false, snoozeUntil: 0 };
+    $('nightInfo').textContent =
+      `рассвет в ${hm(new Date(startAt))} · подъём в ${hm(new Date(wakeAt))} · двойной тап — отмена`;
+    $('nightWarn').textContent = ok ? '' :
+      '⚠ браузер не умеет держать экран включённым — отключи автоблокировку в настройках телефона';
+    $('wakeBtns').classList.remove('on');
+    clearInterval(tick); tick = setInterval(loop, 1000);
+    loop();
+  }
+
+  function loop() {
+    if (!run) return;
+    const now = Date.now();
+    const clock = hm(new Date());
+    if (now < run.startAt) {
+      if (!$('night').classList.contains('on')) show('night');
+      $('nightClock').textContent = clock;
+      return;
+    }
+    if (!$('sun').classList.contains('on')) { show('sun'); animate(); }
+    $('sunClock').textContent = clock;
+    if (now >= run.wakeAt) {
+      $('wakeBtns').classList.add('on');
+      if (!run.rang || (run.snoozeUntil && now >= run.snoozeUntil)) {
+        run.rang = true; run.snoozeUntil = 0;
+        startMelody();
+      }
+    }
+  }
+
+  function animate() {
+    cancelAnimationFrame(raf);
+    const frame = () => {
+      if (!run) return;
+      const p = (Date.now() - run.startAt) / (run.wakeAt - run.startAt);
+      paintSun(p);
+      if (p < 1) raf = requestAnimationFrame(frame);
+    };
+    frame();
+  }
+
+  function disarm() {
+    run = null;
+    clearInterval(tick); cancelAnimationFrame(raf);
+    stopMelody(); unlockScreen(); exitFullscreen();
+    $('sun').style.background = '#000';
+    show('setup'); renderSummary();
+  }
+
+  $('startBtn').addEventListener('click', () => {
+    save();
+    const wakeAt = nextWake();
+    arm(wakeAt, wakeAt - duration * MIN);
+  });
+  $('testBtn').addEventListener('click', () => {
+    const now = Date.now();
+    arm(now + MIN, now);
+  });
+
+  // ночью отмена — двойным тапом, чтобы не сбить случайно
+  let lastTap = 0;
+  $('night').addEventListener('click', () => {
+    const now = Date.now();
+    if (now - lastTap < 450) { if (confirm('Отменить будильник?')) disarm(); }
+    lastTap = now;
+  });
+  $('awakeBtn').addEventListener('click', disarm);
+  $('sunStop').addEventListener('click', disarm);
+  $('snoozeBtn').addEventListener('click', () => {
+    if (!run) return;
+    stopMelody();
+    run.snoozeUntil = Date.now() + 5 * MIN;   // свет остаётся, мелодия вернётся через 5 минут
+  });
+})();
+</script>
+</body>
+</html>
