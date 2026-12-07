@@ -6,13 +6,14 @@
 #pragma once
 #include <stdint.h>
 
-#define LINK_MAGIC 0x53554E32u      // "SUN2"
+#define LINK_MAGIC 0x53554E33u      // "SUN3" (меняется, если меняется формат)
 
 enum : uint8_t { PKT_SCREEN = 1, PKT_INPUT = 2 };
 
 enum : uint8_t {
   ICON_NONE = 0, ICON_SUN, ICON_BELL, ICON_SOUND, ICON_MOON,
   ICON_CLOCK, ICON_LAMP, ICON_ZZZ, ICON_SMILE, ICON_CHECK,
+  ICON_CLOUD, ICON_RAIN, ICON_SNOW, ICON_STORM, ICON_FOG,     // погода
   ICON_COUNT
 };
 

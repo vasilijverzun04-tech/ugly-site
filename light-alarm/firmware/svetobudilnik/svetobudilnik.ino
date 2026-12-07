@@ -1,6 +1,7 @@
 // ============================================================
 //  СВЕТОВОЙ БУДИЛЬНИК ДЛЯ СТЕЛЛАЖА — ОСНОВНОЙ БЛОК (лежит в ящике)
 //  ESP32 + лента WS2812B за стеллажом + DFPlayer Mini с динамиком.
+//  Через Wi-Fi: точное время, погода для часов, умный светильник (Алиса или WiZ).
 //  Часы с крутилкой — отдельное устройство на другом конце комнаты,
 //  связь по радио ESP-NOW (прошивка часов — в папке chasy/).
 //
@@ -28,6 +29,7 @@
 #include <DFRobotDFPlayerMini.h>
 #include "config.h"
 #include "link_protocol.h"
+#include "net.h"
 
 // ---------------------------------------------------------------- лента
 constexpr int NUM_LEDS = LEDS_BOTTOM + LEDS_SIDE_1 + LEDS_TOP + LEDS_SIDE_2;
@@ -290,6 +292,62 @@ CRGB uiYellow() { uint8_t m = uiLevel(); return CRGB(m, m * 4 / 5, 0); }
 CRGB uiBlue()   { uint8_t m = uiLevel(); return CRGB(0, m / 2, m); }
 CRGB uiWhite()  { uint8_t m = uiLevel(); return CRGB(m, m * 3 / 4, m / 2); }
 
+// День: часы ярче и показывают погоду. Ночью — только тускло-красное время.
+bool isDayTime() {
+  if (!timeValid()) return false;
+  time_t n = time(nullptr); tm t; localtime_r(&n, &t);
+  return t.tm_hour >= DAY_FROM_HOUR && t.tm_hour < NIGHT_FROM_HOUR;
+}
+bool displayAwake() { return isDayTime() || lampLevel > 0; }   // включил лампу ночью — значит не спишь
+uint8_t dayLevel() { return mode != IDLE ? 60 : isDayTime() ? DAY_BRIGHTNESS : uiLevel(); }   // на звонке — поярче
+CRGB dayColor() { uint8_t m = dayLevel(); return CRGB(m, m * 7 / 10, m * 2 / 5); }
+
+// Погода: значок сверху, температура снизу
+bool weatherScreen() {
+  Weather w = getWeather();
+  if (!w.valid || millis() - w.ms > 3 * 3600000UL) return false;   // старше 3 часов — не показываем
+  uint8_t m = dayLevel();
+  uint8_t icon; CRGB ic;
+  int c = w.code;
+  if (c <= 1)       { icon = w.isDay ? ICON_SUN : ICON_MOON; ic = w.isDay ? CRGB(m, m * 4 / 5, 0) : CRGB(m * 3 / 5, m * 3 / 5, m * 4 / 5); }
+  else if (c <= 3)  { icon = ICON_CLOUD; ic = CRGB(m * 3 / 4, m * 3 / 4, m * 4 / 5); }
+  else if (c <= 48) { icon = ICON_FOG;   ic = CRGB(m / 2, m / 2, m / 2); }
+  else if ((c >= 71 && c <= 77) || c == 85 || c == 86) { icon = ICON_SNOW; ic = CRGB(m, m, m); }
+  else if (c >= 95) { icon = ICON_STORM; ic = CRGB(m, m * 3 / 4, 0); }
+  else              { icon = ICON_RAIN;  ic = CRGB(0, m / 2, m); }
+  int t = (int)lroundf(w.temp);
+  char b[8];
+  if (t <= -10) snprintf(b, sizeof b, "%d", t);        // "-12" — на градус места нет
+  else snprintf(b, sizeof b, "%d*", t);                // "-5°", "23°"
+  CRGB tc = t <= 0 ? CRGB(m * 2 / 5, m * 7 / 10, m) : t >= 25 ? CRGB(m, m * 2 / 5, 0) : CRGB(m, m * 4 / 5, m * 3 / 5);
+  scrIcon(icon, ic, b, tc);
+  return true;
+}
+
+float sunProgress();
+
+// Умный светильник: подхватывает конец рассвета, звонок и лампу с крутилки
+void updateSmartLamp() {
+  if (!SMART_LAMP_TYPE) return;
+  LampState s = {false, 0, 0};
+  auto light = [&](float k) {
+    k = constrain(k, 0.0f, 1.0f);
+    s.on = true;
+    s.bright = (uint8_t)constrain((int)(1 + 99 * k + 0.5f), 1, 100);
+    if (SMART_LAMP_TYPE == 1) s.bright = max(1, (s.bright + 2) / 5 * 5);   // Алисе — шагами по 5%
+    s.temp = (uint16_t)((SMART_TEMP_WARM + (SMART_TEMP_COOL - SMART_TEMP_WARM) * k) / 100 + 0.5f) * 100;   // шагами по 100 К
+  };
+  if (mode == SUNRISE) {
+    float p = sunProgress();
+    if (SMART_LAMP_DIMMABLE && p >= SMART_LAMP_START) light((p - SMART_LAMP_START) / (1 - SMART_LAMP_START));
+  } else if (mode == RINGING) {
+    light(1);
+  } else if (lampLevel >= SMART_LAMP_FROM_LEVEL) {
+    light((float)(lampLevel - SMART_LAMP_FROM_LEVEL + 1) / (LAMP_STEPS - SMART_LAMP_FROM_LEVEL + 1));
+  }
+  setLampWant(s);
+}
+
 // Временные надписи (до двух подряд)
 ScreenPkt msgA, msgB;
 uint32_t msgAUntil = 0, msgBUntil = 0;
@@ -519,7 +577,7 @@ void updateScreen() {
     scr.blink = BLINK_TOP | BLINK_BOTTOM;
   } else {
     time_t n = time(nullptr); tm t; localtime_r(&n, &t);
-    CRGB c = nightColor(S.disp);
+    CRGB c = displayAwake() ? dayColor() : nightColor(S.disp);
     if (mode != IDLE) {                                    // цифры разгораются вместе с рассветом
       float p = sunProgress();
       int i = (int)(min(1.0f, p + 0.15f) * LUT_N);
@@ -529,6 +587,9 @@ void updateScreen() {
     scrTime(t.tm_hour, t.tm_min, c);
     scr.blink = BLINK_DOT;
     if (mode == SUNRISE) scr.bar = (uint8_t)(sunProgress() * 16);
+    // Погода: днём — 5 секунд из каждых 20, во время звонка — через раз по 4 секунды
+    bool showW = mode == RINGING ? (n % 8) >= 4 : (mode == IDLE && displayAwake() && (n % 20) >= 15);
+    if (showW && WEATHER_ENABLED) weatherScreen();
   }
 
   if (memcmp(&scr, &last, sizeof scr) != 0 || ms - lastSend > 250) {
@@ -569,6 +630,7 @@ void setup() {
     tzset();
   }
   linkBegin();
+  netBegin();
   Serial.print("MAC основного блока: "); Serial.println(WiFi.macAddress());
 }
 
@@ -576,6 +638,7 @@ void loop() {
   handleInput();
   updateAlarm();
   updateLeds();
+  updateSmartLamp();
   updateScreen();
   delay(1);
 }
