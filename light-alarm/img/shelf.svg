@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1010 590" width="1010" height="590" font-family="Arial, Helvetica, sans-serif">
+<rect width="1010" height="590" fill="#fff"/>
+<defs><radialGradient id="glow" cx="50%" cy="100%" r="80%"><stop offset="0" stop-color="#ffb347" stop-opacity=".9"/><stop offset=".6" stop-color="#ff7a1a" stop-opacity=".35"/><stop offset="1" stop-color="#ff7a1a" stop-opacity="0"/></radialGradient></defs>
+<text x="20" y="28" text-anchor="start" font-size="20" fill="#111" font-weight="bold">Где что стоит (вид спереди и сбоку)</text>
+<rect x="40" y="75" width="430" height="440" fill="url(#glow)"/>
+<rect x="80" y="115" width="350" height="350" fill="#fafafa" stroke="#555" stroke-width="10"/>
+<line x1="196.66666666666669" y1="115" x2="196.66666666666669" y2="465" stroke="#555" stroke-width="6"/>
+<line x1="80" y1="231.66666666666669" x2="430" y2="231.66666666666669" stroke="#555" stroke-width="6"/>
+<line x1="313.33333333333337" y1="115" x2="313.33333333333337" y2="465" stroke="#555" stroke-width="6"/>
+<line x1="80" y1="348.33333333333337" x2="430" y2="348.33333333333337" stroke="#555" stroke-width="6"/>
+<rect x="66" y="101" width="378" height="378" fill="none" stroke="#f97316" stroke-width="5" stroke-dasharray="10 6"/>
+<text x="255.0" y="63" text-anchor="middle" font-size="13" fill="#c2410c" font-weight="bold">лента — сзади, по краю стеллажа</text>
+<circle cx="66" cy="479" r="9" fill="#c2410c"/>
+<text x="66" y="509" text-anchor="middle" font-size="12" fill="#c2410c" font-weight="bold">начало ленты</text>
+<line x1="120" y1="479" x2="200" y2="479" stroke="#c2410c" stroke-width="3" marker-end="url(#ar)"/>
+<line x1="444" y1="425" x2="444" y2="345" stroke="#c2410c" stroke-width="3" marker-end="url(#ar)"/>
+<line x1="390" y1="101" x2="310" y2="101" stroke="#c2410c" stroke-width="3" marker-end="url(#ar)"/>
+<line x1="66" y1="155" x2="66" y2="235" stroke="#c2410c" stroke-width="3" marker-end="url(#ar)"/>
+<defs><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c2410c"/></marker></defs>
+<text x="160" y="501" text-anchor="middle" font-size="12" fill="#c2410c">1) низ</text>
+<text x="454" y="290.0" text-anchor="start" font-size="12" fill="#c2410c">2) бок</text>
+<text x="350" y="91" text-anchor="middle" font-size="12" fill="#c2410c">3) верх</text>
+<text x="56" y="290.0" text-anchor="end" font-size="12" fill="#c2410c">4) бок</text>
+<rect x="206.66666666666669" y="358.33333333333337" width="96.66666666666667" height="96.66666666666667" fill="#d6b98c" stroke="#7c5a2a" stroke-width="3"/>
+<rect x="235.0" y="378.33333333333337" width="40" height="8" rx="4" fill="#7c5a2a"/>
+<text x="255.00000000000003" y="413.33333333333337" text-anchor="middle" font-size="12" fill="#3b2a12" font-weight="bold">ящик:</text>
+<text x="255.00000000000003" y="429.33333333333337" text-anchor="middle" font-size="11.5" fill="#3b2a12">ESP32, плеер,</text>
+<text x="255.00000000000003" y="444.33333333333337" text-anchor="middle" font-size="11.5" fill="#3b2a12">блок питания</text>
+<circle cx="371.6666666666667" cy="406.6666666666667" r="28" fill="#444"/><circle cx="371.6666666666667" cy="406.6666666666667" r="12" fill="#888"/>
+<text x="371.6666666666667" y="454.6666666666667" text-anchor="middle" font-size="12" fill="#222" font-weight="bold">динамик</text>
+<rect x="510" y="400" width="120" height="60" rx="8" fill="#222"/>
+<text x="570" y="437" text-anchor="middle" font-size="22" fill="#ff3b1a" font-weight="bold">07:00</text>
+<circle cx="650" cy="430" r="14" fill="#666" stroke="#222" stroke-width="3"/>
+<text x="580" y="485" text-anchor="middle" font-size="13" fill="#111" font-weight="bold">часы + крутилка</text>
+<text x="580" y="501" text-anchor="middle" font-size="12" fill="#555">на тумбочке у кровати</text>
+<polyline points="510,430 490,430 490,521 255.00000000000003,521 255.00000000000003,470" fill="none" stroke="#888" stroke-width="3" stroke-linejoin="round" stroke-dasharray="6 5"/>
+<text x="400" y="537" text-anchor="middle" font-size="11" fill="#666">кабель к ящику</text>
+<text x="840" y="70" text-anchor="middle" font-size="15" fill="#111" font-weight="bold">Вид сбоку</text>
+<rect x="935" y="90" width="14" height="380" fill="#ccc"/>
+<text x="942" y="488" text-anchor="middle" font-size="12" fill="#555">стена</text>
+<polygon points="870,120 935,90 935,470 870,440" fill="#ffb347" opacity=".45"/>
+<rect x="750" y="120" width="120" height="320" fill="#fafafa" stroke="#555" stroke-width="6"/>
+<line x1="750" y1="227" x2="870" y2="227" stroke="#555" stroke-width="4"/>
+<line x1="750" y1="333" x2="870" y2="333" stroke="#555" stroke-width="4"/>
+<rect x="866" y="116" width="10" height="10" fill="#f97316"/><rect x="866" y="434" width="10" height="10" fill="#f97316"/>
+<line x1="876" y1="455" x2="935" y2="455" stroke="#333" stroke-width="1.5" marker-end="url(#ar2)" marker-start="url(#ar2s)"/>
+<defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker><marker id="ar2s" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#333"/></marker></defs>
+<text x="905" y="505" text-anchor="middle" font-size="12" fill="#111" font-weight="bold">5–10 см</text>
+<text x="750" y="525" text-anchor="start" font-size="12" fill="#555">Лента светит на стену — свет мягкий,</text>
+<text x="750" y="541" text-anchor="start" font-size="12" fill="#555">без ярких точек.</text>
+</svg>
