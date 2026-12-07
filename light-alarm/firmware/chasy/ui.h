@@ -10,9 +10,9 @@ void cmdQueue(uint8_t cmd, int a, int b, int c);
 inline void cmdPush(uint8_t cmd, int a = 0, int b = 0, int c = 0) { cmdQueue(cmd, a, b, c); }
 
 // ---------------------------------------------------------------- цвета
-const uint16_t C_BG      = RGB(12, 16, 28);
-const uint16_t C_PANEL   = RGB(30, 37, 56);
-const uint16_t C_PRESS   = RGB(58, 68, 98);
+const uint16_t C_BG      = RGB(0, 0, 0);       // чёрный: экран сливается с чёрным стеклом
+const uint16_t C_PANEL   = RGB(28, 32, 44);
+const uint16_t C_PRESS   = RGB(60, 68, 92);
 const uint16_t C_TEXT    = RGB(238, 234, 226);
 const uint16_t C_DIM     = RGB(128, 136, 158);
 const uint16_t C_ORANGE  = RGB(255, 152, 64);
