@@ -1,9 +1,10 @@
 // ============================================================
-//  СВЕТОВОЙ БУДИЛЬНИК ДЛЯ СТЕЛЛАЖА
-//  ESP32 + лента WS2812B за стеллажом + DFPlayer Mini с динамиком
-//  + выносной модуль: часы TM1637 и крутилка (энкодер с кнопкой)
+//  СВЕТОВОЙ БУДИЛЬНИК ДЛЯ СТЕЛЛАЖА — ОСНОВНОЙ БЛОК (лежит в ящике)
+//  ESP32 + лента WS2812B за стеллажом + DFPlayer Mini с динамиком.
+//  Часы с крутилкой — отдельное устройство на другом конце комнаты,
+//  связь по радио ESP-NOW (прошивка часов — в папке chasy/).
 //
-//  Управление крутилкой:
+//  Управление крутилкой на часах:
 //    обычный режим:  крутить        — ночник/лампа (от тускло-красного до тёплого белого)
 //                    нажать         — включить/выключить будильник
 //                    держать 1 сек  — меню настроек (нажатие — следующий пункт)
@@ -12,20 +13,21 @@
 //                    держать        — «я проснулся»
 //
 //  Библиотеки (Arduino IDE -> Управлять библиотеками):
-//    FastLED (Daniel Garcia), TM1637 (Avishay Orpaz), DFRobotDFPlayerMini (DFRobot)
+//    FastLED (Daniel Garcia), DFRobotDFPlayerMini (DFRobot)
 //  Плата: ESP32 Dev Module (пакет плат esp32 от Espressif)
 // ============================================================
 
 #include <WiFi.h>
+#include <esp_now.h>
+#include <esp_wifi.h>
+#include <esp_arduino_version.h>
 #include <Preferences.h>
 #include <time.h>
 #include <sys/time.h>
 #include <FastLED.h>
-#include <TM1637Display.h>
 #include <DFRobotDFPlayerMini.h>
-#include "soc/gpio_reg.h"
-#include "soc/soc.h"
 #include "config.h"
+#include "link_protocol.h"
 
 // ---------------------------------------------------------------- лента
 constexpr int NUM_LEDS = LEDS_BOTTOM + LEDS_SIDE_1 + LEDS_TOP + LEDS_SIDE_2;
@@ -49,7 +51,6 @@ const float STOPS[][4] = {
 constexpr int N_STOPS = sizeof(STOPS) / sizeof(STOPS[0]);
 
 // ---------------------------------------------------------------- остальное железо
-TM1637Display display(PIN_DISP_CLK, PIN_DISP_DIO, DISP_BIT_DELAY);
 DFRobotDFPlayerMini dfp;
 bool dfOk = false;
 Preferences prefs;
@@ -205,95 +206,95 @@ void rampVolume() {
   if (v != soundVol) { soundVol = v; dfp.volume(v); }
 }
 
-// ---------------------------------------------------------------- крутилка
-volatile int32_t encRaw = 0;
-volatile uint8_t encState = 0;
-int32_t encUsed = 0;
+// ---------------------------------------------------------------- радиосвязь с часами
+const uint8_t BCAST[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+portMUX_TYPE linkMux = portMUX_INITIALIZER_UNLOCKED;
+volatile bool linkNew = false;
+InputPkt linkBuf;
+uint32_t linkBoot = 0;
+int32_t  linkTurns = 0;
+uint16_t linkShorts = 0, linkLongs = 0;
+uint32_t linkLastMs = 0;
 
-void IRAM_ATTR encISR() {
-  static const int8_t T[16] = {0, -1, 1, 0, 1, 0, 0, -1, -1, 0, 0, 1, 0, 1, -1, 0};
-  uint32_t in = REG_READ(GPIO_IN_REG);
-  uint8_t s = (((in >> PIN_ENC_A) & 1) << 1) | ((in >> PIN_ENC_B) & 1);
-  encState = ((encState << 2) | s) & 0x0F;
-  encRaw += T[encState];
+static void onLinkData(const uint8_t* data, int len) {
+  if (len != (int)sizeof(InputPkt)) return;
+  InputPkt p; memcpy(&p, data, sizeof p);
+  if (p.magic != LINK_MAGIC || p.type != PKT_INPUT || p.group != LINK_GROUP) return;
+  portENTER_CRITICAL(&linkMux);
+  linkBuf = p; linkNew = true;
+  portEXIT_CRITICAL(&linkMux);
 }
-int readEncoder() {
-  int32_t d = encRaw - encUsed;
-  int steps = d / ENC_STEPS_PER_CLICK;
-  encUsed += steps * ENC_STEPS_PER_CLICK;
-  return ENC_REVERSE ? -steps : steps;
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+void onRecv(const esp_now_recv_info_t*, const uint8_t* data, int len) { onLinkData(data, len); }
+#else
+void onRecv(const uint8_t*, const uint8_t* data, int len) { onLinkData(data, len); }
+#endif
+
+void linkBegin() {
+  if (esp_now_init() != ESP_OK) { Serial.println("ESP-NOW не запустился"); return; }
+  esp_now_register_recv_cb(onRecv);
+  esp_now_peer_info_t peer = {};
+  memcpy(peer.peer_addr, BCAST, 6);
+  peer.channel = 0;                          // текущий канал (канал роутера)
+  peer.encrypt = false;
+  esp_now_add_peer(&peer);
 }
 
-enum BtnEvt { B_NONE, B_SHORT, B_LONG };
-bool btnRaw = false, btnDown = false, btnLongFired = false;
-uint32_t btnRawT = 0, btnT0 = 0;
-
-BtnEvt readButton() {
-  bool raw = digitalRead(PIN_ENC_SW) == LOW;
-  uint32_t now = millis();
-  if (raw != btnRaw) { btnRaw = raw; btnRawT = now; }
-  if (now - btnRawT > 25 && raw != btnDown) {
-    btnDown = raw;
-    if (btnDown) { btnT0 = now; btnLongFired = false; }
-    else if (!btnLongFired) return B_SHORT;
+// Сколько щелчков и нажатий пришло с часов с прошлого раза
+void linkPoll(int& turns, int& shorts, int& longs) {
+  turns = shorts = longs = 0;
+  if (!linkNew) return;
+  InputPkt p;
+  portENTER_CRITICAL(&linkMux);
+  p = linkBuf; linkNew = false;
+  portEXIT_CRITICAL(&linkMux);
+  linkLastMs = millis();
+  if (p.boot != linkBoot) {                  // часы только что включились — просто запоминаем
+    linkBoot = p.boot; linkTurns = p.turns; linkShorts = p.shorts; linkLongs = p.longs;
+    return;
   }
-  if (btnDown && !btnLongFired && now - btnT0 > 900) { btnLongFired = true; return B_LONG; }
-  return B_NONE;
+  turns  = p.turns - linkTurns;              linkTurns = p.turns;
+  shorts = (uint16_t)(p.shorts - linkShorts); linkShorts = p.shorts;
+  longs  = (uint16_t)(p.longs - linkLongs);   linkLongs = p.longs;
 }
 
-// ---------------------------------------------------------------- экран
-uint8_t chr(char c) {
-  switch (c) {
-    case 'A': return SEG_A | SEG_B | SEG_C | SEG_E | SEG_F | SEG_G;
-    case 'b': return SEG_C | SEG_D | SEG_E | SEG_F | SEG_G;
-    case 'C': return SEG_A | SEG_D | SEG_E | SEG_F;
-    case 'd': return SEG_B | SEG_C | SEG_D | SEG_E | SEG_G;
-    case 'E': return SEG_A | SEG_D | SEG_E | SEG_F | SEG_G;
-    case 'F': return SEG_A | SEG_E | SEG_F | SEG_G;
-    case 'H': return SEG_B | SEG_C | SEG_E | SEG_F | SEG_G;
-    case 'I': return SEG_E | SEG_F;
-    case 'L': return SEG_D | SEG_E | SEG_F;
-    case 'n': return SEG_C | SEG_E | SEG_G;
-    case 'o': return SEG_C | SEG_D | SEG_E | SEG_G;
-    case 'O': return SEG_A | SEG_B | SEG_C | SEG_D | SEG_E | SEG_F;
-    case 'P': return SEG_A | SEG_B | SEG_E | SEG_F | SEG_G;
-    case 'r': return SEG_E | SEG_G;
-    case 'S': return SEG_A | SEG_C | SEG_D | SEG_F | SEG_G;
-    case 'u': return SEG_C | SEG_D | SEG_E;
-    case '-': return SEG_G;
-    case ' ': return 0;
-    default:
-      if (c >= '0' && c <= '9') return display.encodeDigit(c - '0');
-      return 0;
-  }
+// ---------------------------------------------------------------- что показать на часах
+ScreenPkt scr;
+void scrReset() {
+  memset(&scr, 0, sizeof scr);
+  scr.magic = LINK_MAGIC; scr.type = PKT_SCREEN; scr.group = LINK_GROUP;
 }
-void textSegs(const char* s, uint8_t* seg) { for (int i = 0; i < 4; i++) seg[i] = chr(s[i]); }
-void timeSegs(int h, int m, bool colon, uint8_t* seg) {
-  seg[0] = display.encodeDigit(h / 10); seg[1] = display.encodeDigit(h % 10);
-  seg[2] = display.encodeDigit(m / 10); seg[3] = display.encodeDigit(m % 10);
-  if (colon) seg[1] |= 0x80;
+void scrColor(CRGB c)  { scr.r = c.r;  scr.g = c.g;  scr.b = c.b; }
+void scrColor2(CRGB c) { scr.r2 = c.r; scr.g2 = c.g; scr.b2 = c.b; }
+void scrText(char* dst, const char* s) { strncpy(dst, s, 3); dst[3] = 0; }
+void scrTwo(const char* top, const char* bottom, CRGB c) {
+  scrReset(); scr.layout = LAYOUT_TWO; scrText(scr.top, top); scrText(scr.bottom, bottom); scrColor(c); scrColor2(c);
 }
-void valueSegs(char letter, int v, uint8_t* seg) {
-  char b[5]; snprintf(b, sizeof b, "%c%3d", letter, v); textSegs(b, seg);
+void scrIcon(uint8_t icon, CRGB ic, const char* bottom, CRGB c) {
+  scrReset(); scr.layout = LAYOUT_ICON; scr.icon = icon; scrText(scr.bottom, bottom); scrColor(c); scrColor2(ic);
 }
+void scrTime(int h, int m, CRGB c) {
+  char a[4], b[4]; snprintf(a, sizeof a, "%02d", h); snprintf(b, sizeof b, "%02d", m);
+  scrTwo(a, b, c);
+}
+void scrNum(uint8_t icon, CRGB ic, int v, CRGB c) {
+  char b[4]; snprintf(b, sizeof b, "%d", v); scrIcon(icon, ic, b, c);
+}
+
+// Цвета. Ночью часы светят тускло-красным, чтобы не мешать спать.
+const uint8_t NIGHT[9] = {0, 1, 2, 4, 8, 16, 32, 64, 128};
+CRGB nightColor(uint8_t lvl) { uint8_t v = NIGHT[min((int)lvl, 8)]; return CRGB(v, v / 10, 0); }
+uint8_t uiLevel() { return max((int)NIGHT[S.disp], 24); }             // меню и надписи — чуть ярче
+CRGB uiOrange() { uint8_t m = uiLevel(); return CRGB(m, m * 2 / 5, 0); }
+CRGB uiYellow() { uint8_t m = uiLevel(); return CRGB(m, m * 4 / 5, 0); }
+CRGB uiBlue()   { uint8_t m = uiLevel(); return CRGB(0, m / 2, m); }
+CRGB uiWhite()  { uint8_t m = uiLevel(); return CRGB(m, m * 3 / 4, m / 2); }
 
 // Временные надписи (до двух подряд)
-uint8_t msgA[4], msgB[4];
+ScreenPkt msgA, msgB;
 uint32_t msgAUntil = 0, msgBUntil = 0;
-void showMsg(const uint8_t* a, uint32_t msA, const uint8_t* b = nullptr, uint32_t msB = 0) {
-  memcpy(msgA, a, 4); msgAUntil = millis() + msA;
-  if (b) { memcpy(msgB, b, 4); msgBUntil = msgAUntil + msB; } else msgBUntil = 0;
-}
-void showText(const char* s, uint32_t ms = 1500) { uint8_t seg[4]; textSegs(s, seg); showMsg(seg, ms); }
-
-uint8_t lastSeg[4] = {1, 2, 3, 4};
-int lastBright = -1;
-void pushDisplay(const uint8_t* seg, int bright) {     // bright: -1 выкл, 0..7
-  if (bright == lastBright && memcmp(seg, lastSeg, 4) == 0) return;
-  display.setBrightness(bright < 0 ? 0 : bright, bright >= 0);
-  display.setSegments(seg);
-  memcpy(lastSeg, seg, 4); lastBright = bright;
-}
+void showMsg(uint32_t ms) { msgA = scr; msgAUntil = millis() + ms; msgBUntil = 0; }
+void showMsg2(uint32_t ms) { msgB = scr; msgBUntil = msgAUntil + ms; }
 
 // ---------------------------------------------------------------- меню
 enum MenuItem { M_AL_H, M_AL_M, M_DUR, M_VOL, M_DISP, M_CLK_H, M_CLK_M, M_COUNT };
@@ -332,7 +333,8 @@ void menuClose() {
     settimeofday(&tv, nullptr);
   }
   armAlarm();
-  showText("donE", 1000);
+  scrIcon(ICON_CHECK, CRGB(0, uiLevel(), 0), "OK", uiOrange());
+  showMsg(1000);
 }
 void menuNext() {
   int next = menu + 1;
@@ -359,28 +361,33 @@ void menuTurn(int d) {
     case M_CLK_M: clkM = (clkM + d + 60 * 10) % 60; clkChanged = true; break;
   }
 }
-void menuSegs(uint8_t* seg) {
+void menuScreen() {
   uint32_t now = millis();
   bool label = now - menuItemT < 800;
-  bool blinkOff = (now / 300) % 2 == 1 && now - menuTurnT > 600;   // мигает, пока не крутишь
+  bool blink = now - menuTurnT > 600;        // пока крутишь — не мигает
   switch (menu) {
     case M_AL_H: case M_AL_M:
-      if (menu == M_AL_H && label) { textSegs("ALAr", seg); return; }
-      timeSegs(E.alH, E.alM, true, seg);
-      if (blinkOff) { int o = menu == M_AL_H ? 0 : 2; seg[o] = 0; seg[o + 1] = o ? 0 : 0x80; }
+      if (menu == M_AL_H && label) { scrIcon(ICON_BELL, uiYellow(), "", uiOrange()); return; }
+      scrTime(E.alH, E.alM, uiOrange());
+      if (blink) scr.blink = menu == M_AL_H ? BLINK_TOP : BLINK_BOTTOM;
       return;
     case M_CLK_H: case M_CLK_M:
-      if (menu == M_CLK_H && label) { textSegs("CLoC", seg); return; }
-      timeSegs(clkH, clkM, true, seg);
-      if (blinkOff) { int o = menu == M_CLK_H ? 0 : 2; seg[o] = 0; seg[o + 1] = o ? 0 : 0x80; }
+      if (menu == M_CLK_H && label) { scrIcon(ICON_CLOCK, uiBlue(), "", uiBlue()); return; }
+      scrTime(clkH, clkM, uiBlue());
+      if (blink) scr.blink = menu == M_CLK_H ? BLINK_TOP : BLINK_BOTTOM;
       return;
-    case M_DUR:  valueSegs('d', E.dur, seg); return;      // d 30 — рассвет 30 минут
-    case M_VOL:  valueSegs('u', E.vol, seg); return;      // u 20 — громкость
-    case M_DISP: valueSegs('b', E.disp, seg); return;     // b  1 — яркость часов ночью
+    case M_DUR:  scrNum(ICON_SUN, uiYellow(), E.dur, uiOrange()); return;      // рассвет, минут
+    case M_VOL:  scrNum(ICON_SOUND, uiWhite(), E.vol, uiOrange()); return;     // громкость
+    case M_DISP:                                                               // яркость часов ночью
+      if (E.disp) scrNum(ICON_MOON, nightColor(E.disp), E.disp, nightColor(E.disp));
+      else scrIcon(ICON_MOON, nightColor(1), "OFF", uiOrange());
+      return;
   }
 }
 
 // ---------------------------------------------------------------- обработка нажатий
+enum BtnEvt { B_NONE, B_SHORT, B_LONG };
+
 void finishAlarm(bool keepLight) {
   stopSound();
   doneAlarm = activeAlarm;
@@ -388,11 +395,7 @@ void finishAlarm(bool keepLight) {
   lampLevel = keepLight ? LAMP_STEPS : 0;
 }
 
-void handleInput() {
-  int d = readEncoder();
-  BtnEvt b = readButton();
-  if (!d && b == B_NONE) return;
-
+void handleEvent(int d, BtnEvt b) {
   if (menu >= 0) {
     menuActT = millis();
     if (d) menuTurn(d);
@@ -405,9 +408,9 @@ void handleInput() {
     if (b == B_LONG) {                                 // отменить рассвет
       shownQ = (float)((nowSec() - (activeAlarm - S.dur * 60.0)) / (S.dur * 60.0));
       finishAlarm(false);
-      showText(" OFF");
+      scrIcon(ICON_SUN, uiYellow(), "OFF", uiOrange()); showMsg(1500);
     } else if (b == B_SHORT) {
-      uint8_t seg[4]; timeSegs(S.alH, S.alM, true, seg); showMsg(seg, 2000);
+      scrTime(S.alH, S.alM, uiOrange()); showMsg(2000);
     }
     return;
   }
@@ -415,11 +418,11 @@ void handleInput() {
     if (b == B_SHORT) {                                // ещё 5 минуточек
       stopSound();
       snoozeUntil = time(nullptr) + SNOOZE_MIN * 60;
-      showText("SLEP", 2000);
+      scrNum(ICON_ZZZ, uiBlue(), SNOOZE_MIN, uiOrange()); showMsg(2000);
     } else if (b == B_LONG) {                          // я проснулся
       shownQ = 1;
       finishAlarm(LAMP_AFTER_WAKE);
-      showText(" HI ", 2000);
+      scrIcon(ICON_SMILE, uiYellow(), "HI", uiOrange()); showMsg(2000);
     }
     return;
   }
@@ -427,20 +430,28 @@ void handleInput() {
   // обычный режим
   if (d) {
     lampLevel = constrain(lampLevel + d, 0, LAMP_STEPS);
-    uint8_t seg[4];
-    if (lampLevel) valueSegs('L', lampLevel, seg); else textSegs("LOFF", seg);
-    showMsg(seg, 1200);
+    if (lampLevel) scrNum(ICON_LAMP, uiYellow(), lampLevel, uiOrange());
+    else scrIcon(ICON_LAMP, nightColor(2), "OFF", uiOrange());
+    scr.bar = lampLevel * 16 / LAMP_STEPS;
+    showMsg(1200);
   }
   if (b == B_SHORT) {
     S.alOn = !S.alOn;
     saveSettings();
     armAlarm();
-    uint8_t a[4], t[4];
-    textSegs(S.alOn ? " On " : " OFF", a);
-    timeSegs(S.alH, S.alM, true, t);
-    if (S.alOn) showMsg(a, 1000, t, 1500); else showMsg(a, 1200);
+    scrIcon(ICON_BELL, S.alOn ? uiYellow() : nightColor(2), S.alOn ? "ON" : "OFF", uiOrange());
+    showMsg(1000);
+    if (S.alOn) { scrTime(S.alH, S.alM, uiOrange()); showMsg2(1500); }
   }
   if (b == B_LONG) menuOpen();
+}
+
+void handleInput() {
+  int turns, shorts, longs;
+  linkPoll(turns, shorts, longs);
+  if (turns) handleEvent(turns, B_NONE);
+  for (int i = 0; i < shorts && i < 5; i++) handleEvent(0, B_SHORT);
+  for (int i = 0; i < longs && i < 5; i++) handleEvent(0, B_LONG);
 }
 
 // ---------------------------------------------------------------- логика будильника
@@ -490,35 +501,41 @@ void updateLeds() {
   renderLeds(shownQ, false);
 }
 
-void updateDisplay() {
-  uint8_t seg[4];
+// Собираем картинку для часов и отправляем по радио
+void updateScreen() {
+  static ScreenPkt last;
+  static uint32_t lastSend = 0;
   uint32_t ms = millis();
-  int bright;
+
   if (menu >= 0) {
     if (ms - menuActT > 30000) { menuClose(); return; }   // забыли в меню — сохраняем и выходим
-    menuSegs(seg);
-    pushDisplay(seg, 5);
-    return;
-  }
-  if (ms < msgAUntil) { pushDisplay(msgA, 5); return; }
-  if (ms < msgBUntil) { pushDisplay(msgB, 5); return; }
-
-  if (!timeValid()) {
-    textSegs((ms / 500) % 2 ? "----" : "    ", seg);
-    pushDisplay(seg, max(0, S.disp - 1));
-    return;
-  }
-  timeval tv; gettimeofday(&tv, nullptr);
-  tm t; localtime_r(&tv.tv_sec, &t);
-  timeSegs(t.tm_hour, t.tm_min, tv.tv_usec < 500000, seg);
-
-  if (mode != IDLE) {                                     // часы разгораются вместе с рассветом
-    int from = S.disp ? S.disp - 1 : -1;
-    bright = from + (int)((7 - from) * sunProgress() + 0.5f);
+    menuScreen();
+  } else if (ms < msgAUntil) {
+    scr = msgA;
+  } else if (ms < msgBUntil) {
+    scr = msgB;
+  } else if (!timeValid()) {
+    scrTwo("--", "--", nightColor(max((int)S.disp, 2)));
+    scr.blink = BLINK_TOP | BLINK_BOTTOM;
   } else {
-    bright = S.disp ? S.disp - 1 : -1;
+    time_t n = time(nullptr); tm t; localtime_r(&n, &t);
+    CRGB c = nightColor(S.disp);
+    if (mode != IDLE) {                                    // цифры разгораются вместе с рассветом
+      float p = sunProgress();
+      int i = (int)(min(1.0f, p + 0.15f) * LUT_N);
+      CRGB s((uint8_t)(lut[i][0] * 0.4f), (uint8_t)(lut[i][1] * 0.4f), (uint8_t)(lut[i][2] * 0.4f));
+      c = CRGB(max(c.r, s.r), max(c.g, s.g), max(c.b, s.b));
+    }
+    scrTime(t.tm_hour, t.tm_min, c);
+    scr.blink = BLINK_DOT;
+    if (mode == SUNRISE) scr.bar = (uint8_t)(sunProgress() * 16);
   }
-  pushDisplay(seg, bright);
+
+  if (memcmp(&scr, &last, sizeof scr) != 0 || ms - lastSend > 250) {
+    esp_now_send(BCAST, (const uint8_t*)&scr, sizeof scr);
+    last = scr;
+    lastSend = ms;
+  }
 }
 
 // ---------------------------------------------------------------- старт
@@ -534,35 +551,31 @@ void setup() {
   fill_solid(leds, NUM_LEDS, CRGB::Black);
   FastLED.show();
 
-  display.setBrightness(5);
-  { uint8_t s[4]; textSegs("HI  ", s); display.setSegments(s); }
-
-  pinMode(PIN_ENC_A, INPUT_PULLUP);
-  pinMode(PIN_ENC_B, INPUT_PULLUP);
-  pinMode(PIN_ENC_SW, INPUT_PULLUP);
-  attachInterrupt(digitalPinToInterrupt(PIN_ENC_A), encISR, CHANGE);
-  attachInterrupt(digitalPinToInterrupt(PIN_ENC_B), encISR, CHANGE);
-
   Serial2.begin(9600, SERIAL_8N1, PIN_DF_RX, PIN_DF_TX);
   dfOk = dfp.begin(Serial2, true, true);
   if (dfOk) { dfp.setTimeOut(500); dfp.volume(0); }
   Serial.println(dfOk ? "DFPlayer OK" : "DFPlayer не найден (проверь провода и карту памяти)");
 
+  WiFi.persistent(false);
+  WiFi.mode(WIFI_STA);
+  WiFi.setSleep(false);                     // иначе ESP-NOW пропускает пакеты от часов
   if (strlen(WIFI_SSID)) {
-    WiFi.mode(WIFI_STA);
     WiFi.setAutoReconnect(true);
     WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
     configTzTime(TZ_INFO, "pool.ntp.org", "ru.pool.ntp.org", "time.google.com");
   } else {
+    esp_wifi_set_channel(LINK_CHANNEL, WIFI_SECOND_CHAN_NONE);
     setenv("TZ", TZ_INFO, 1);
     tzset();
   }
+  linkBegin();
+  Serial.print("MAC основного блока: "); Serial.println(WiFi.macAddress());
 }
 
 void loop() {
   handleInput();
   updateAlarm();
   updateLeds();
-  updateDisplay();
+  updateScreen();
   delay(1);
 }

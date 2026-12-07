@@ -28,13 +28,17 @@
 <text x="255.00000000000003" y="444.33333333333337" text-anchor="middle" font-size="11.5" fill="#3b2a12">блок питания</text>
 <circle cx="371.6666666666667" cy="406.6666666666667" r="28" fill="#444"/><circle cx="371.6666666666667" cy="406.6666666666667" r="12" fill="#888"/>
 <text x="371.6666666666667" y="454.6666666666667" text-anchor="middle" font-size="12" fill="#222" font-weight="bold">динамик</text>
-<rect x="510" y="400" width="120" height="60" rx="8" fill="#222"/>
-<text x="570" y="437" text-anchor="middle" font-size="22" fill="#ff3b1a" font-weight="bold">07:00</text>
-<circle cx="650" cy="430" r="14" fill="#666" stroke="#222" stroke-width="3"/>
-<text x="580" y="485" text-anchor="middle" font-size="13" fill="#111" font-weight="bold">часы + крутилка</text>
-<text x="580" y="501" text-anchor="middle" font-size="12" fill="#555">на тумбочке у кровати</text>
-<polyline points="510,430 490,430 490,521 255.00000000000003,521 255.00000000000003,470" fill="none" stroke="#888" stroke-width="3" stroke-linejoin="round" stroke-dasharray="6 5"/>
-<text x="400" y="537" text-anchor="middle" font-size="11" fill="#666">кабель к ящику</text>
+<rect x="520" y="370" width="110" height="110" rx="6" fill="#222"/>
+<rect x="526" y="376" width="98" height="98" fill="#eee"/>
+<text x="575" y="420" text-anchor="middle" font-size="30" fill="#ff3b1a" font-weight="bold">07</text>
+<text x="575" y="462" text-anchor="middle" font-size="30" fill="#ff3b1a" font-weight="bold">00</text>
+<rect x="600" y="358" width="18" height="12" rx="3" fill="#555"/>
+<text x="575" y="500" text-anchor="middle" font-size="13" fill="#111" font-weight="bold">часы 16×16 см + крутилка</text>
+<text x="575" y="516" text-anchor="middle" font-size="12" fill="#555">на другом конце комнаты</text>
+<path d="M 480.2 420.2 A 14 14 0 0 0 480.2 439.8" fill="none" stroke="#0e7490" stroke-width="3"/>
+<path d="M 473.2 413.2 A 24 24 0 0 0 473.2 446.8" fill="none" stroke="#0e7490" stroke-width="3"/>
+<path d="M 466.2 406.2 A 34 34 0 0 0 466.2 453.8" fill="none" stroke="#0e7490" stroke-width="3"/>
+<text x="470" y="537" text-anchor="middle" font-size="12" fill="#0e7490" font-weight="bold">по радио, без провода</text>
 <text x="840" y="70" text-anchor="middle" font-size="15" fill="#111" font-weight="bold">Вид сбоку</text>
 <rect x="935" y="90" width="14" height="380" fill="#ccc"/>
 <text x="942" y="488" text-anchor="middle" font-size="12" fill="#555">стена</text>

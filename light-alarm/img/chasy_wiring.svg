@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1010 560" width="1010" height="560" font-family="Arial, Helvetica, sans-serif">
+<rect width="1010" height="560" fill="#fff"/>
+<text x="20" y="28" text-anchor="start" font-size="20" fill="#111" font-weight="bold">Схема часов (всё внутри напечатанного корпуса)</text>
+<rect x="20" y="45" width="200" height="75" rx="8" fill="#fde2e2" stroke="#333" stroke-width="2"/>
+<text x="120.0" y="67" text-anchor="middle" font-weight="bold" font-size="15">Гнездо USB-C (питание)</text>
+<text x="120.0" y="85" text-anchor="middle" font-size="12" fill="#555">модуль с 2 контактами</text>
+<text x="120.0" y="100" text-anchor="middle" font-size="12" fill="#555">→ зарядка 5 В 2 А</text>
+<polyline points="220,70 240,70 240,140 990,140" fill="none" stroke="#d62828" stroke-width="3.5" stroke-linejoin="round"/>
+<polyline points="220,100 230,100 230,180 990,180" fill="none" stroke="#222" stroke-width="3.5" stroke-linejoin="round"/>
+<text x="250" y="132" text-anchor="start" font-size="12" fill="#d62828" font-weight="bold">+5V</text>
+<text x="250" y="173" text-anchor="start" font-size="12" fill="#222" font-weight="bold">GND</text>
+<rect x="300" y="215" width="200" height="200" rx="8" fill="#e0f2fe" stroke="#333" stroke-width="2"/>
+<text x="400.0" y="237" text-anchor="middle" font-weight="bold" font-size="15">ESP32-C3 SuperMini</text>
+<text x="400.0" y="255" text-anchor="middle" font-size="12" fill="#555">«мозги» часов</text>
+<text x="308" y="254" text-anchor="start" font-size="12" fill="#222">3V3</text>
+<circle cx="300" cy="250" r="4" fill="#d62828"/>
+<text x="308" y="279" text-anchor="start" font-size="12" fill="#222">GND</text>
+<circle cx="300" cy="275" r="4" fill="#222"/>
+<text x="308" y="314" text-anchor="start" font-size="12" fill="#222">GPIO5</text>
+<circle cx="300" cy="310" r="4" fill="#15803d"/>
+<text x="308" y="339" text-anchor="start" font-size="12" fill="#222">GPIO6</text>
+<circle cx="300" cy="335" r="4" fill="#15803d"/>
+<text x="308" y="364" text-anchor="start" font-size="12" fill="#222">GPIO7</text>
+<circle cx="300" cy="360" r="4" fill="#15803d"/>
+<text x="492" y="254" text-anchor="end" font-size="12" fill="#222">5V</text>
+<circle cx="500" cy="250" r="4" fill="#d62828"/>
+<text x="492" y="279" text-anchor="end" font-size="12" fill="#222">GND</text>
+<circle cx="500" cy="275" r="4" fill="#222"/>
+<text x="492" y="314" text-anchor="end" font-size="12" fill="#222">GPIO4</text>
+<circle cx="500" cy="310" r="4" fill="#c2410c"/>
+<polyline points="500,250 520,250 520,140" fill="none" stroke="#d62828" stroke-width="2.2" stroke-linejoin="round"/>
+<circle cx="520" cy="140" r="4" fill="#d62828"/>
+<polyline points="500,275 540,275 540,180" fill="none" stroke="#222" stroke-width="2.2" stroke-linejoin="round"/>
+<circle cx="540" cy="180" r="4" fill="#222"/>
+<rect x="20" y="215" width="190" height="180" rx="8" fill="#fef3c7" stroke="#333" stroke-width="2"/>
+<text x="115.0" y="237" text-anchor="middle" font-weight="bold" font-size="15">Энкодер KY-040</text>
+<text x="115.0" y="255" text-anchor="middle" font-size="12" fill="#555">в верхней стенке</text>
+<text x="202" y="254" text-anchor="end" font-size="12" fill="#222">+</text>
+<circle cx="210" cy="250" r="4" fill="#d62828"/>
+<text x="202" y="279" text-anchor="end" font-size="12" fill="#222">GND</text>
+<circle cx="210" cy="275" r="4" fill="#222"/>
+<text x="202" y="314" text-anchor="end" font-size="12" fill="#222">CLK</text>
+<circle cx="210" cy="310" r="4" fill="#15803d"/>
+<text x="202" y="339" text-anchor="end" font-size="12" fill="#222">DT</text>
+<circle cx="210" cy="335" r="4" fill="#15803d"/>
+<text x="202" y="364" text-anchor="end" font-size="12" fill="#222">SW</text>
+<circle cx="210" cy="360" r="4" fill="#15803d"/>
+<polyline points="210,250 300,250" fill="none" stroke="#d62828" stroke-width="2.2" stroke-linejoin="round"/>
+<polyline points="210,275 300,275" fill="none" stroke="#222" stroke-width="2.2" stroke-linejoin="round"/>
+<polyline points="210,310 300,310" fill="none" stroke="#15803d" stroke-width="2.2" stroke-linejoin="round"/>
+<polyline points="210,335 300,335" fill="none" stroke="#15803d" stroke-width="2.2" stroke-linejoin="round"/>
+<polyline points="210,360 300,360" fill="none" stroke="#15803d" stroke-width="2.2" stroke-linejoin="round"/>
+<rect x="600" y="195" width="150" height="130" rx="8" fill="#ede9fe" stroke="#333" stroke-width="2"/>
+<text x="675.0" y="217" text-anchor="middle" font-weight="bold" font-size="15">74AHCT125</text>
+<text x="675.0" y="235" text-anchor="middle" font-size="12" fill="#555">сдвиг уровня 3.3→5 В</text>
+<text x="608" y="259" text-anchor="start" font-size="11.5" fill="#222">VCC</text>
+<circle cx="600" cy="255" r="4" fill="#d62828"/>
+<text x="608" y="284" text-anchor="start" font-size="11.5" fill="#222">GND, 1OE</text>
+<circle cx="600" cy="280" r="4" fill="#222"/>
+<text x="608" y="314" text-anchor="start" font-size="11.5" fill="#222">1A</text>
+<circle cx="600" cy="310" r="4" fill="#c2410c"/>
+<text x="742" y="314" text-anchor="end" font-size="11.5" fill="#222">1Y</text>
+<circle cx="750" cy="310" r="4" fill="#c2410c"/>
+<polyline points="585,140 585,255 600,255" fill="none" stroke="#d62828" stroke-width="2.2" stroke-linejoin="round"/>
+<circle cx="585" cy="140" r="4" fill="#d62828"/>
+<polyline points="565,180 565,280 600,280" fill="none" stroke="#222" stroke-width="2.2" stroke-linejoin="round"/>
+<circle cx="565" cy="180" r="4" fill="#222"/>
+<polyline points="500,310 600,310" fill="none" stroke="#c2410c" stroke-width="2.2" stroke-linejoin="round"/>
+<rect x="840" y="215" width="160" height="120" rx="8" fill="#ffedd5" stroke="#333" stroke-width="2"/>
+<text x="920.0" y="237" text-anchor="middle" font-weight="bold" font-size="15">Матрица 16×16</text>
+<text x="920.0" y="255" text-anchor="middle" font-size="12" fill="#555">WS2812B, 160×160 мм</text>
+<text x="920.0" y="270" text-anchor="middle" font-size="12" fill="#555">вход — стрелка DIN</text>
+<text x="920.0" y="285" text-anchor="middle" font-size="12" fill="#555">на обороте</text>
+<polyline points="870,140 870,215" fill="none" stroke="#d62828" stroke-width="2.2" stroke-linejoin="round"/>
+<circle cx="870" cy="140" r="4" fill="#d62828"/>
+<text x="876" y="208" text-anchor="start" font-size="11" fill="#d62828" font-weight="bold">+5V</text>
+<polyline points="970,180 970,215" fill="none" stroke="#222" stroke-width="2.2" stroke-linejoin="round"/>
+<circle cx="970" cy="180" r="4" fill="#222"/>
+<text x="964" y="208" text-anchor="end" font-size="11" fill="#222" font-weight="bold">GND</text>
+<polyline points="750,310 779.0,310" fill="none" stroke="#c2410c" stroke-width="2.2" stroke-linejoin="round"/>
+<polyline points="811.0,310 840,310" fill="none" stroke="#c2410c" stroke-width="2.2" stroke-linejoin="round"/>
+<rect x="779.0" y="304" width="32" height="12" fill="#fff" stroke="#c2410c" stroke-width="2"/>
+<text x="795.0" y="300" text-anchor="middle" font-size="11" fill="#222">330 Ом</text>
+<text x="836" y="330" text-anchor="end" font-size="11" fill="#c2410c" font-weight="bold">DIN</text>
+<circle cx="840" cy="310" r="4" fill="#c2410c"/>
+<polyline points="920,140 920,153" fill="none" stroke="#d62828" stroke-width="2.2" stroke-linejoin="round"/>
+<line x1="908" y1="155" x2="932" y2="155" stroke="#333" stroke-width="3"/>
+<line x1="908" y1="163" x2="932" y2="163" stroke="#333" stroke-width="3"/>
+<polyline points="920,165 920,180" fill="none" stroke="#222" stroke-width="2.2" stroke-linejoin="round"/>
+<circle cx="920" cy="140" r="4" fill="#d62828"/>
+<circle cx="920" cy="180" r="4" fill="#222"/>
+<text x="936" y="163" text-anchor="start" font-size="11" fill="#222">1000 мкФ</text>
+<path d="M 412.6 372.4 A 18 18 0 0 1 412.6 397.6" fill="none" stroke="#0e7490" stroke-width="3"/>
+<path d="M 421.0 364.0 A 30 30 0 0 1 421.0 406.0" fill="none" stroke="#0e7490" stroke-width="3"/>
+<path d="M 429.4 355.6 A 42 42 0 0 1 429.4 414.4" fill="none" stroke="#0e7490" stroke-width="3"/>
+<text x="512" y="390" text-anchor="start" font-size="12" fill="#0e7490" font-weight="bold">радио → основной блок</text>
+<text x="20" y="450" text-anchor="start" font-size="12.5" fill="#333">• Энкодер питается от 3V3 (не от 5V!) — иначе можно повредить ESP32-C3.</text>
+<text x="20" y="472" text-anchor="start" font-size="12.5" fill="#333">• Толстые провода (от 0.5 мм²) только между гнездом USB-C и матрицей; остальное — тонкими.</text>
+<text x="20" y="494" text-anchor="start" font-size="12.5" fill="#333">• Свой USB-C разъём платы ESP32-C3 — только для прошивки (окошко PROG сзади). Не подключай его вместе с зарядкой.</text>
+<text x="20" y="516" text-anchor="start" font-size="12.5" fill="#333">• Неиспользуемые входы 74AHCT125 (пины 4, 5, 9, 10, 12, 13) — на GND.</text>
+</svg>
