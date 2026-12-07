@@ -31,6 +31,17 @@ usb_w  = 9.6;     // отверстие под гнездо USB-C (питани�
 usb_h  = 3.8;
 keyholes = true;  // отверстия, чтобы повесить на стену на два шурупа
 
+// ---------- аккумулятор ----------
+battery  = true;  // true — часы с аккумулятором 18650 и платой зарядки TP4056
+usb_y    = -40;   // окошко зарядки — в левой стенке (если смотреть спереди), ближе к низу
+usb_z    = 7.5;   // высота центра гнезда над дном (плата TP4056 лежит на дне на 2 мм скотче)
+sw_y     = -12;   // окошко выключателя на той же стенке
+sw_w     = 7.5;   // ход рычажка выключателя SS12D00 + запас
+sw_h     = 3.2;
+holder_l = 78;    // держатель одного 18650 (внутренний размер гнезда под него)
+holder_w = 21.5;
+holder_y = 22;    // где лежит держатель (выше центральной стойки)
+
 // ---------- ручка ----------
 knob_d = 24;
 knob_h = 13;
@@ -79,11 +90,21 @@ module body() {
     translate([-BI / 2, -BI / 2, back_t]) cube([BI, BI, depth]);
     // энкодер — в верхней стенке
     translate([enc_x, BO / 2 - wall - 1, space_mid]) rotate([-90, 0, 0]) cylinder(d = enc_d, h = wall + 2);
-    // гнездо USB-C для питания — внизу задней стенки
-    translate([0, -BO / 2 + wall + 10, -1]) slot(usb_w, usb_h, back_t + 2);
-    // подпись у гнезда
-    translate([0, -BO / 2 + wall + 16, -0.01]) mirror([1, 0, 0])
-      linear_extrude(0.6) text("5V USB-C", size = 4, halign = "center", valign = "bottom");
+    if (battery) {
+      // зарядка (гнездо платы TP4056) и выключатель — в боковой стенке
+      translate([-BO / 2 - 1, usb_y, usb_z]) rotate([0, 90, 0]) rotate([0, 0, 90]) slot(usb_w, usb_h, wall + 2);
+      translate([-BO / 2 - 1, sw_y, space_mid]) rotate([0, 90, 0]) rotate([0, 0, 90]) slot(sw_w, sw_h, wall + 2);
+      // подписи на дне снаружи
+      translate([-BO / 2 + 14, usb_y, -0.01]) mirror([1, 0, 0]) rotate(90)
+        linear_extrude(0.6) text("USB-C", size = 4, halign = "center", valign = "center");
+      translate([-BO / 2 + 14, sw_y, -0.01]) mirror([1, 0, 0]) rotate(90)
+        linear_extrude(0.6) text("ON/OFF", size = 4, halign = "center", valign = "center");
+    } else {
+      // гнездо USB-C для питания — внизу задней стенки
+      translate([0, -BO / 2 + wall + 10, -1]) slot(usb_w, usb_h, back_t + 2);
+      translate([0, -BO / 2 + wall + 16, -0.01]) mirror([1, 0, 0])
+        linear_extrude(0.6) text("5V USB-C", size = 4, halign = "center", valign = "bottom");
+    }
     // окошко к USB платы ESP32-C3 — чтобы перепрошивать, не разбирая
     translate([-45, -BO / 2 + wall + 10, -1]) slot(usb_w, usb_h, back_t + 2);
     translate([-45, -BO / 2 + wall + 16, -0.01]) mirror([1, 0, 0])
@@ -101,6 +122,12 @@ module body() {
       translate([-(BI / 2 - ledge_w), -(BI / 2 - ledge_w), ledge_z - 1]) cube([BI - 2 * ledge_w, BI - 2 * ledge_w, 2]);
       translate([-BI / 2 + 0.01, -BI / 2 + 0.01, ledge_z - ledge_w - 1.01]) cube([BI - 0.02, BI - 0.02, 0.01]);
     }
+  }
+  // гнездо под держатель аккумулятора: бортик 5 мм, держатель кладётся на двусторонний скотч
+  if (battery) translate([0, holder_y, back_t - 0.01]) difference() {
+    translate([-holder_l / 2 - 1.6, -holder_w / 2 - 1.6, 0]) cube([holder_l + 3.2, holder_w + 3.2, 5]);
+    translate([-holder_l / 2, -holder_w / 2, -1]) cube([holder_l, holder_w, 7]);
+    for (x = [-holder_l / 4, holder_l / 4]) translate([x - 2.5, -holder_w, 1.5]) cube([5, 2 * holder_w, 2.2]);   // под стяжки
   }
   // стойки, которые прижимают матрицу к решётке
   for (p = [[-45, -45], [45, -45], [-45, 45], [45, 45], [0, 0]])

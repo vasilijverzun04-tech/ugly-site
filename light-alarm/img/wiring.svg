@@ -36,7 +36,7 @@
 <text x="127.5" y="322" text-anchor="middle" font-weight="bold" font-size="15">Часы с крутилкой</text>
 <text x="127.5" y="340" text-anchor="middle" font-size="12" fill="#555">на другом конце комнаты,</text>
 <text x="127.5" y="355" text-anchor="middle" font-size="12" fill="#555">связь по радио (ESP-NOW),</text>
-<text x="127.5" y="370" text-anchor="middle" font-size="12" fill="#555">питание от USB-зарядки.</text>
+<text x="127.5" y="370" text-anchor="middle" font-size="12" fill="#555">аккумулятор + USB-C.</text>
 <text x="127.5" y="385" text-anchor="middle" font-size="12" fill="#555">Схема — chasy_wiring.svg</text>
 <rect x="600" y="200" width="150" height="120" rx="8" fill="#ede9fe" stroke="#333" stroke-width="2"/>
 <text x="675.0" y="222" text-anchor="middle" font-weight="bold" font-size="15">74AHCT125</text>

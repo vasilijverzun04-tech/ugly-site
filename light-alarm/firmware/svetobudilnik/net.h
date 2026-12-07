@@ -1,5 +1,6 @@
 // ============================================================
-//  ИНТЕРНЕТ-ЧАСТЬ ОСНОВНОГО БЛОКА: погода и умный светильник.
+//  ИНТЕРНЕТ-ЧАСТЬ ОСНОВНОГО БЛОКА: погода, умный светильник
+//  и умная комната (устройства и сценарии Алисы).
 //  Работает в отдельной задаче, чтобы медленный интернет
 //  не мешал плавному рассвету.
 // ============================================================
@@ -97,18 +98,26 @@ String yandexBody(const LampState& s) {
   return body;
 }
 
-bool sendYandex(const LampState& s) {
+// Запрос к API «Дома с Алисой». Возвращает код ответа (200 — всё хорошо)
+int yandexRequest(const char* method, const String& url, const String& body, String* resp = nullptr) {
   WiFiClientSecure cli;
   cli.setInsecure();
   HTTPClient http;
   http.setTimeout(8000);
-  if (!http.begin(cli, "https://api.iot.yandex.net/v1.0/devices/actions")) return false;
+  if (!http.begin(cli, url)) return -1;
   http.addHeader("Authorization", String("Bearer ") + YANDEX_TOKEN);
-  http.addHeader("Content-Type", "application/json");
-  int code = http.POST(yandexBody(s));
-  if (code != 200) Serial.printf("Алиса: ошибка %d %s\n", code, http.getString().c_str());
+  int code;
+  if (strcmp(method, "GET") == 0) code = http.GET();
+  else { http.addHeader("Content-Type", "application/json"); code = http.POST(body); }
+  String r = http.getString();
+  if (code != 200) Serial.printf("Алиса: ошибка %d %s\n", code, r.c_str());
+  if (resp) *resp = r;
   http.end();
-  return code == 200;
+  return code;
+}
+
+bool sendYandex(const LampState& s) {
+  return yandexRequest("POST", "https://api.iot.yandex.net/v1.0/devices/actions", yandexBody(s)) == 200;
 }
 
 // 2) Лампа WiZ — управляется прямо по домашней сети, без облака и ключей
@@ -141,6 +150,129 @@ bool sendLamp(const LampState& s) {
   return true;
 }
 
+
+// ---------------------------------------------------------------- умная комната (список на часах)
+enum RoomKind : uint8_t { ROOM_DEVICE = 1, ROOM_SCENARIO, ROOM_ALL_OFF };
+struct RoomItem { uint8_t kind; uint8_t icon; const char* id; };
+const RoomItem ROOM_ALL[] = ROOM_ITEMS;
+constexpr int ROOM_MAX = sizeof(ROOM_ALL) / sizeof(ROOM_ALL[0]);
+
+int roomN = 0;                       // сколько пунктов реально показываем
+int roomIdx[ROOM_MAX];               // их номера в ROOM_ALL
+int8_t roomState[ROOM_MAX];          // -1 неизвестно, 0 выключено, 1 включено
+bool roomBusy[ROOM_MAX];             // команда ещё не дошла
+volatile bool roomRefreshWanted = false;
+volatile uint16_t roomErrors = 0;
+
+struct RoomCmd { uint8_t item; bool on; };
+RoomCmd roomQ[8];
+int roomQHead = 0, roomQTail = 0;
+
+void roomSetup() {
+  roomN = 0;
+  if (strlen(YANDEX_TOKEN) == 0 || strlen(WIFI_SSID) == 0) return;
+  bool anyDevice = false;
+  for (const RoomItem& it : ROOM_ALL) if (it.kind == ROOM_DEVICE && it.id && *it.id) anyDevice = true;
+  for (int i = 0; i < ROOM_MAX; i++) {
+    roomState[i] = -1; roomBusy[i] = false;
+    const RoomItem& it = ROOM_ALL[i];
+    bool ok = it.kind == ROOM_ALL_OFF ? anyDevice : (it.id && *it.id);
+    if (ok) roomIdx[roomN++] = i;
+  }
+}
+
+int8_t roomGetState(int i) { portENTER_CRITICAL(&netMux); int8_t v = roomState[i]; portEXIT_CRITICAL(&netMux); return v; }
+bool roomIsBusy(int i) { portENTER_CRITICAL(&netMux); bool v = roomBusy[i]; portEXIT_CRITICAL(&netMux); return v; }
+
+// Поставить команду в очередь (выполнит фоновая задача). on — для устройства.
+void roomCommand(int i, bool on) {
+  portENTER_CRITICAL(&netMux);
+  int next = (roomQTail + 1) % 8;
+  if (next != roomQHead) {
+    roomQ[roomQTail] = {(uint8_t)i, on};
+    roomQTail = next;
+    roomBusy[i] = true;
+    if (ROOM_ALL[i].kind == ROOM_DEVICE) roomState[i] = on;            // сразу показываем новое
+    if (ROOM_ALL[i].kind == ROOM_ALL_OFF)
+      for (int k = 0; k < ROOM_MAX; k++) if (ROOM_ALL[k].kind == ROOM_DEVICE) roomState[k] = 0;
+  }
+  portEXIT_CRITICAL(&netMux);
+}
+
+// Ответ GET /v1.0/devices/{id}: ищем "instance":"on" и рядом "value":true/false
+int8_t parseOnOff(const String& body) {
+  const char* b = body.c_str();
+  if (strstr(b, "\"offline\"")) return -1;                  // устройство не в сети
+  for (const char* p = strstr(b, "\"instance\""); p; p = strstr(p + 1, "\"instance\"")) {
+    const char* q = p + 10;
+    while (*q == ' ' || *q == ':') q++;
+    if (strncmp(q, "\"on\"", 4) != 0) continue;
+    const char* v = strstr(q, "\"value\"");
+    if (!v) return -1;
+    v += 7;
+    while (*v == ' ' || *v == ':') v++;
+    if (strncmp(v, "true", 4) == 0) return 1;
+    if (strncmp(v, "false", 5) == 0) return 0;
+    return -1;
+  }
+  return -1;
+}
+
+String roomOnOffBody(const char* const* ids, int n, bool on) {
+  String body = "{\"devices\":[";
+  for (int k = 0; k < n; k++) {
+    if (k) body += ",";
+    body += String("{\"id\":\"") + ids[k] + "\",\"actions\":[{\"type\":\"devices.capabilities.on_off\",\"state\":{\"instance\":\"on\",\"value\":" +
+            (on ? "true" : "false") + "}}]}";
+  }
+  body += "]}";
+  return body;
+}
+
+bool roomRun(const RoomCmd& c) {
+  const RoomItem& it = ROOM_ALL[c.item];
+  if (it.kind == ROOM_DEVICE)
+    return yandexRequest("POST", "https://api.iot.yandex.net/v1.0/devices/actions", roomOnOffBody(&it.id, 1, c.on)) == 200;
+  if (it.kind == ROOM_SCENARIO)
+    return yandexRequest("POST", String("https://api.iot.yandex.net/v1.0/scenarios/") + it.id + "/actions", "") == 200;
+  if (it.kind == ROOM_ALL_OFF) {
+    const char* ids[ROOM_MAX]; int n = 0;
+    for (const RoomItem& d : ROOM_ALL) if (d.kind == ROOM_DEVICE && d.id && *d.id) ids[n++] = d.id;
+    return n == 0 || yandexRequest("POST", "https://api.iot.yandex.net/v1.0/devices/actions", roomOnOffBody(ids, n, false)) == 200;
+  }
+  return true;
+}
+
+// Выполнить одну команду из очереди. true — что-то сделали
+bool roomWork() {
+  RoomCmd c; bool have = false;
+  portENTER_CRITICAL(&netMux);
+  if (roomQHead != roomQTail) { c = roomQ[roomQHead]; roomQHead = (roomQHead + 1) % 8; have = true; }
+  portEXIT_CRITICAL(&netMux);
+  if (!have) return false;
+  bool ok = roomRun(c);
+  portENTER_CRITICAL(&netMux);
+  roomBusy[c.item] = false;
+  if (!ok) { roomErrors++; if (ROOM_ALL[c.item].kind == ROOM_DEVICE) roomState[c.item] = -1; }
+  portEXIT_CRITICAL(&netMux);
+  return true;
+}
+
+// Узнать, что сейчас включено (когда открывают список на часах)
+void roomRefresh() {
+  for (int k = 0; k < roomN; k++) {
+    int i = roomIdx[k];
+    if (ROOM_ALL[i].kind != ROOM_DEVICE) continue;
+    String r;
+    int code = yandexRequest("GET", String("https://api.iot.yandex.net/v1.0/devices/") + ROOM_ALL[i].id, "", &r);
+    int8_t v = code == 200 ? parseOnOff(r) : -1;
+    portENTER_CRITICAL(&netMux);
+    if (!roomBusy[i]) roomState[i] = v;          // пока команда в пути — не затираем
+    portEXIT_CRITICAL(&netMux);
+    if (roomQHead != roomQTail) roomWork();      // нажали, пока обновлялись — сначала выполнить
+  }
+}
+
 // ---------------------------------------------------------------- фоновая задача
 void netTask(void*) {
   LampState sent = {false, 0, 0};          // при включении ничего не трогаем
@@ -148,6 +280,8 @@ void netTask(void*) {
   bool weatherOnce = false;
   for (;;) {
     if (WiFi.status() == WL_CONNECTED) {
+      while (roomWork()) {}                          // нажатия на часах — в первую очередь
+      if (roomRefreshWanted) { roomRefreshWanted = false; roomRefresh(); }
       uint32_t now = millis();
       if (WEATHER_ENABLED) {
         uint32_t period = getWeather().valid ? 15 * 60000UL : 60000UL;
@@ -163,12 +297,13 @@ void netTask(void*) {
         }
       }
     }
-    vTaskDelay(pdMS_TO_TICKS(200));
+    vTaskDelay(pdMS_TO_TICKS(50));
   }
 }
 
 void netBegin() {
-  if (strlen(WIFI_SSID) == 0) return;      // без Wi-Fi ни погоды, ни светильника
-  if (!WEATHER_ENABLED && !SMART_LAMP_TYPE) return;
+  roomSetup();
+  if (strlen(WIFI_SSID) == 0) return;      // без Wi-Fi ни погоды, ни светильника, ни комнаты
+  if (!WEATHER_ENABLED && !SMART_LAMP_TYPE && !roomN) return;
   xTaskCreatePinnedToCore(netTask, "net", 8192, nullptr, 1, nullptr, 0);
 }

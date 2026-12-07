@@ -7,7 +7,9 @@
 //
 //  Управление крутилкой на часах:
 //    обычный режим:  крутить        — ночник/лампа (от тускло-красного до тёплого белого)
-//                    нажать         — включить/выключить будильник
+//                    нажать         — список «умная комната»: будильник, люстра, розетки,
+//                                     сценарии Алисы… (крутить — выбрать, нажать — вкл/выкл,
+//                                     держать — закрыть). Если список пуст — вкл/выкл будильник.
 //                    держать 1 сек  — меню настроек (нажатие — следующий пункт)
 //    во время рассвета: держать     — отменить сегодняшний рассвет
 //    когда звенит:   нажать         — «ещё 5 минуточек» (свет остаётся)
@@ -443,6 +445,62 @@ void menuScreen() {
   }
 }
 
+// ---------------------------------------------------------------- умная комната (список)
+int room = -1;              // -1 — список закрыт; 0 — будильник; 1..roomN — пункты ROOM_ITEMS
+uint32_t roomActT = 0;
+uint16_t roomErrSeen = 0;
+
+void roomOpen()  { room = 0; roomActT = millis(); roomRefreshWanted = true; }
+void roomClose() { room = -1; }
+
+void alarmToggle() {
+  S.alOn = !S.alOn;
+  saveSettings();
+  armAlarm();
+}
+
+void roomScreen() {
+  uint8_t m = uiLevel();
+  CRGB off(m / 4 + 1, m / 4 + 1, m / 4 + 1);
+  if (room == 0) {
+    scrIcon(ICON_BELL, S.alOn ? uiYellow() : off, S.alOn ? "ON" : "OFF", uiOrange());
+  } else {
+    int i = roomIdx[room - 1];
+    const RoomItem& it = ROOM_ALL[i];
+    if (it.kind == ROOM_DEVICE) {
+      int8_t st = roomGetState(i);
+      scrIcon(it.icon, st == 1 ? uiYellow() : off, st == 1 ? "ON" : st == 0 ? "OFF" : "--", uiOrange());
+    } else if (it.kind == ROOM_SCENARIO) {
+      scrIcon(it.icon, uiBlue(), "GO", uiOrange());
+    } else {
+      scrIcon(it.icon, CRGB(m, 0, 0), "OFF", uiOrange());
+    }
+    if (roomIsBusy(i)) scr.blink = BLINK_BOTTOM;        // команда ещё в пути
+  }
+  scr.bar = (room + 1) * 16 / (roomN + 1);              // где мы в списке
+}
+
+void roomPress() {
+  roomActT = millis();
+  if (room == 0) {
+    alarmToggle();
+    if (S.alOn) { scrTime(S.alH, S.alM, uiOrange()); showMsg(1500); }   // напомнить, на сколько стоит
+    return;
+  }
+  int i = roomIdx[room - 1];
+  const RoomItem& it = ROOM_ALL[i];
+  if (it.kind == ROOM_DEVICE) {
+    roomCommand(i, roomGetState(i) != 1);
+  } else if (it.kind == ROOM_SCENARIO) {
+    roomCommand(i, true);
+    scrIcon(ICON_CHECK, CRGB(0, uiLevel(), 0), "GO", uiOrange()); showMsg(1000);
+  } else {
+    roomCommand(i, false);
+    lampLevel = 0;                                       // и лента тоже
+    scrIcon(ICON_POWER, CRGB(uiLevel(), 0, 0), "OFF", uiOrange()); showMsg(1000);
+  }
+}
+
 // ---------------------------------------------------------------- обработка нажатий
 enum BtnEvt { B_NONE, B_SHORT, B_LONG };
 
@@ -485,6 +543,14 @@ void handleEvent(int d, BtnEvt b) {
     return;
   }
 
+  if (room >= 0) {                                   // открыт список «умная комната»
+    roomActT = millis();
+    if (d) room = ((room + d) % (roomN + 1) + (roomN + 1) * 8) % (roomN + 1);
+    if (b == B_SHORT) roomPress();
+    if (b == B_LONG) roomClose();
+    return;
+  }
+
   // обычный режим
   if (d) {
     lampLevel = constrain(lampLevel + d, 0, LAMP_STEPS);
@@ -493,10 +559,9 @@ void handleEvent(int d, BtnEvt b) {
     scr.bar = lampLevel * 16 / LAMP_STEPS;
     showMsg(1200);
   }
+  if (b == B_SHORT && roomN > 0) { roomOpen(); return; }
   if (b == B_SHORT) {
-    S.alOn = !S.alOn;
-    saveSettings();
-    armAlarm();
+    alarmToggle();
     scrIcon(ICON_BELL, S.alOn ? uiYellow() : nightColor(2), S.alOn ? "ON" : "OFF", uiOrange());
     showMsg(1000);
     if (S.alOn) { scrTime(S.alH, S.alM, uiOrange()); showMsg2(1500); }
@@ -525,6 +590,7 @@ void updateAlarm() {
       activeAlarm = a;
       snoozeUntil = 0;
       lampLevel = 0;
+      roomClose();
       mode = now < a ? SUNRISE : RINGING;
     }
   }
@@ -559,6 +625,18 @@ void updateLeds() {
   renderLeds(shownQ, false);
 }
 
+// Сколько секунд до начала следующего рассвета (0 — будильник выключен или время неизвестно)
+uint32_t secondsToSunrise() {
+  if (!S.alOn || !timeValid() || mode != IDLE) return 0;
+  time_t now = time(nullptr);
+  time_t a = alarmFor(now);
+  if (a == doneAlarm) {                                   // сегодняшний уже был — значит завтра
+    tm t; localtime_r(&a, &t); t.tm_mday += 1; t.tm_isdst = -1; a = mktime(&t);
+  }
+  long left = (long)(a - S.dur * 60L - now);
+  return left > 0 ? (uint32_t)left : 1;
+}
+
 // Собираем картинку для часов и отправляем по радио
 void updateScreen() {
   static ScreenPkt last;
@@ -572,6 +650,9 @@ void updateScreen() {
     scr = msgA;
   } else if (ms < msgBUntil) {
     scr = msgB;
+  } else if (room >= 0) {
+    if (ms - roomActT > ROOM_LIST_TIMEOUT_SEC * 1000UL) { roomClose(); return; }
+    roomScreen();
   } else if (!timeValid()) {
     scrTwo("--", "--", nightColor(max((int)S.disp, 2)));
     scr.blink = BLINK_TOP | BLINK_BOTTOM;
@@ -591,6 +672,16 @@ void updateScreen() {
     bool showW = mode == RINGING ? (n % 8) >= 4 : (mode == IDLE && displayAwake() && (n % 20) >= 15);
     if (showW && WEATHER_ENABLED) weatherScreen();
   }
+
+  // Ошибка Алисы (нет интернета, неверный токен…) — коротко покажем
+  if (roomErrors != roomErrSeen) {
+    roomErrSeen = roomErrors;
+    scrTwo("ERR", "", CRGB(uiLevel(), 0, 0)); showMsg(1500);
+  }
+
+  // Для часов на аккумуляторе: не засыпать, пока что-то происходит, и когда проснуться к рассвету
+  if (mode != IDLE || menu >= 0 || room >= 0 || ms < msgAUntil || ms < msgBUntil) scr.flags |= FLAG_KEEP_AWAKE;
+  scr.alarmIn = secondsToSunrise();
 
   if (memcmp(&scr, &last, sizeof scr) != 0 || ms - lastSend > 250) {
     esp_now_send(BCAST, (const uint8_t*)&scr, sizeof scr);
