@@ -1,0 +1,67 @@
+# Проект Xcode собирается из этого файла программой XcodeGen:
+#   brew install xcodegen && xcodegen      (в папке app/)
+# Получится Rassvet.xcodeproj: цель Rassvet — iPhone/iPad, RassvetMac — Mac.
+name: Rassvet
+options:
+  bundleIdPrefix: io.github.svetobudilnik
+  deploymentTarget:
+    iOS: "16.0"
+    macOS: "13.0"
+  developmentLanguage: ru
+settings:
+  base:
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    ENABLE_PREVIEWS: YES
+targets:
+  Rassvet:
+    type: application
+    platform: iOS
+    sources: [Rassvet]
+    info:
+      path: Support/Info-iOS.plist
+      properties:
+        CFBundleDisplayName: Рассвет
+        CFBundleDevelopmentRegion: ru
+        UILaunchScreen: {}
+        UIUserInterfaceStyle: Dark
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        NSLocalNetworkUsageDescription: Чтобы найти стеллаж в домашней сети Wi‑Fi и поставить на нём будильник.
+        NSBonjourServices: [_http._tcp]
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+          NSAllowsArbitraryLoads: true
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.svetobudilnik.rassvet
+        TARGETED_DEVICE_FAMILY: "1,2"
+    scheme: {}
+  RassvetMac:
+    type: application
+    platform: macOS
+    sources: [Rassvet]
+    info:
+      path: Support/Info-macOS.plist
+      properties:
+        CFBundleName: Рассвет
+        CFBundleDisplayName: Рассвет
+        CFBundleDevelopmentRegion: ru
+        LSApplicationCategoryType: public.app-category.utilities
+        NSLocalNetworkUsageDescription: Чтобы найти стеллаж в домашней сети Wi‑Fi и поставить на нём будильник.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+          NSAllowsArbitraryLoads: true
+    settings:
+      base:
+        PRODUCT_NAME: Rassvet
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.svetobudilnik.rassvet.mac
+        ENABLE_HARDENED_RUNTIME: NO
+        CODE_SIGN_IDENTITY: "-"
+    scheme: {}

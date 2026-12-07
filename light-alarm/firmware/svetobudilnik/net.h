@@ -11,6 +11,15 @@
 #include <WiFiClientSecure.h>
 #include <WiFiUdp.h>
 
+#define ROOM_MAX_ITEMS 8
+
+// Значки устройств комнаты (для ROOM_ITEMS в config.h)
+enum : uint8_t { RICON_LAMP = 0, RICON_CHANDELIER, RICON_BULB, RICON_SOCKET, RICON_FAN, RICON_TV, RICON_SPEAKER, RICON_POWER, RICON_STAR };
+const char* roomIconName(uint8_t i) {
+  static const char* const N[] = {"lamp", "chandelier", "bulb", "socket", "fan", "tv", "speaker", "power", "star"};
+  return i < sizeof N / sizeof N[0] ? N[i] : "bulb";
+}
+
 // ---------------------------------------------------------------- общие данные
 struct LampState {
   bool on;
@@ -73,15 +82,15 @@ bool fetchWeather() {
   return true;
 }
 
-// Код погоды WMO -> значок для часов
-uint8_t weatherIcon(int c) {
-  if (c <= 1) return WX_CLEAR;
-  if (c == 2) return WX_PARTLY;
-  if (c == 3) return WX_CLOUDY;
-  if (c <= 48) return WX_FOG;
-  if ((c >= 71 && c <= 77) || c == 85 || c == 86) return WX_SNOW;
-  if (c >= 95) return WX_STORM;
-  return WX_RAIN;
+// Код погоды WMO -> значок для приложения
+const char* weatherIcon(int c) {
+  if (c <= 1) return "clear";
+  if (c == 2) return "partly";
+  if (c == 3) return "cloudy";
+  if (c <= 48) return "fog";
+  if ((c >= 71 && c <= 77) || c == 85 || c == 86) return "snow";
+  if (c >= 95) return "storm";
+  return "rain";
 }
 
 // ---------------------------------------------------------------- WiZ: лампы и розетки по домашней сети (UDP 38899)
@@ -284,7 +293,7 @@ void netTask(void*) {
   for (;;) {
     if (WiFi.status() == WL_CONNECTED) {
       bool did = false;
-      while (roomWork()) did = true;                       // нажатия на часах — в первую очередь
+      while (roomWork()) did = true;                       // нажатия в приложении — в первую очередь
       uint32_t now = millis();
       if (did) lastPoll = now - 13000;                     // через 2 с уточним, что получилось
       if (roomN && now - lastPoll > 15000) { roomPoll(); lastPoll = now; }

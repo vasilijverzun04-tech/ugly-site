@@ -1,0 +1,113 @@
+# Сборка приложения «Рассвет» (light-alarm/app) для iPhone (.ipa) и Mac.
+# Готовые файлы и скриншоты выкладываются в релиз «rassvet-latest» этого репозитория.
+name: Рассвет — сборка приложения
+
+on:
+  push:
+    paths:
+      - 'light-alarm/app/**'
+      - '.github/workflows/rassvet-app.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rassvet-app
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: light-alarm/app
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode
+        run: |
+          xcodebuild -version
+          mkdir -p out shots
+
+      - name: Проект (XcodeGen)
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: iPhone — .ipa
+        run: |
+          if ! xcodebuild -project Rassvet.xcodeproj -scheme Rassvet -configuration Release \
+               -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+               CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > out/ios.log 2>&1; then
+            grep -E "error:" out/ios.log | sort -u | head -40 | sed 's/^/::error::/'
+            tail -60 out/ios.log
+            exit 1
+          fi
+          grep -E " warning: " out/ios.log | grep -v "appintentsmetadataprocessor" | sort -u | head -20 | sed 's/^/::warning::/' || true
+          mkdir -p ipa/Payload
+          cp -R build/Build/Products/Release-iphoneos/Rassvet.app ipa/Payload/
+          (cd ipa && zip -qry ../out/Rassvet.ipa Payload)
+          ls -la out/Rassvet.ipa
+
+      - name: Mac — .app
+        run: |
+          if ! xcodebuild -project Rassvet.xcodeproj -scheme RassvetMac -configuration Release \
+               -destination 'generic/platform=macOS' -derivedDataPath build \
+               ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO \
+               CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="-" DEVELOPMENT_TEAM="" build > out/mac.log 2>&1; then
+            grep -E "error:" out/mac.log | sort -u | head -40 | sed 's/^/::error::/'
+            tail -60 out/mac.log
+            exit 1
+          fi
+          ditto -c -k --keepParent build/Build/Products/Release/Rassvet.app out/Rassvet-mac.zip
+          ls -la out/Rassvet-mac.zip
+
+      - name: Скриншоты (симулятор iPhone, демо-режим)
+        continue-on-error: true
+        run: |
+          xcodebuild -project Rassvet.xcodeproj -scheme Rassvet -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO build > out/sim.log 2>&1 || { tail -40 out/sim.log; exit 1; }
+          DEV=$(xcrun simctl list devices available -j | python3 -c '
+          import json,sys
+          d=json.load(sys.stdin)["devices"]
+          c=[x for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")]
+          c.sort(key=lambda x: ("Pro" not in x["name"] or "Max" in x["name"], x["name"]))
+          print(c[0]["udid"])')
+          xcrun simctl boot "$DEV" || true
+          xcrun simctl bootstatus "$DEV" -b
+          xcrun simctl status_bar "$DEV" override --time "9:41" --batteryState charged --batteryLevel 100 || true
+          xcrun simctl install "$DEV" build/Build/Products/Debug-iphonesimulator/Rassvet.app
+          ID=io.github.svetobudilnik.rassvet
+          for scene in idle sunrise ringing; do
+            xcrun simctl launch --terminate-running-process "$DEV" $ID -demo YES -demoScene $scene
+            sleep 7
+            xcrun simctl io "$DEV" screenshot shots/iphone-$scene.png
+          done
+          xcrun simctl launch --terminate-running-process "$DEV" $ID -demo NO -host 127.0.0.1:9
+          sleep 9
+          xcrun simctl io "$DEV" screenshot shots/iphone-connecting.png
+          open build/Build/Products/Release/Rassvet.app --args -demo YES -demoScene idle || true
+          sleep 8
+          screencapture -x shots/mac.png || true
+          ls -la shots
+
+      - name: Релиз
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=rassvet-latest
+          OK="${{ job.status }}"
+          gh release delete $TAG --yes --cleanup-tag || true
+          FILES=$(ls out/Rassvet.ipa out/Rassvet-mac.zip shots/*.png out/*.log 2>/dev/null || true)
+          cat > notes.md <<NOTES
+          Сборка приложения «Рассвет» из ветки \`${GITHUB_REF_NAME}\` (коммит ${GITHUB_SHA::7}). Статус: ${OK}.
+
+          - **Rassvet.ipa** — для iPhone. Ставится через Sideloadly или AltStore со своим Apple ID (инструкция в light-alarm/README.md).
+          - **Rassvet-mac.zip** — для Mac: распаковать, перенести в «Программы», первый раз открыть через правый клик → «Открыть».
+          - **iphone-*.png** — как выглядит приложение (демо-режим).
+          NOTES
+          gh release create $TAG $FILES --prerelease --target "$GITHUB_SHA" --title "Рассвет — свежая сборка" --notes-file notes.md

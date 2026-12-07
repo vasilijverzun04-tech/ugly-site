@@ -2,9 +2,9 @@
 //  СВЕТОВОЙ БУДИЛЬНИК ДЛЯ СТЕЛЛАЖА — ОСНОВНОЙ БЛОК (лежит в ящике)
 //  ESP32 + лента WS2812B за стеллажом + DFPlayer Mini с динамиком.
 //  Через Wi-Fi: точное время, погода, бра с лампой WiZ, устройства комнаты (WiZ, Shelly).
-//  Часы с сенсорным экраном — отдельное устройство на другом конце комнаты,
-//  связь по радио ESP-NOW (прошивка часов — в папке chasy/).
-//  Основной блок — «мозг»: здесь будильник, свет, звук. Часы — экран и пульт.
+//  Управление — приложение «Рассвет» для iPhone и Mac (папка app/), оно ходит сюда
+//  по домашней сети: http://svet.local/api/... Будильник, свет и звук живут здесь,
+//  поэтому телефон можно выключить — рассвет всё равно начнётся.
 //
 //  Библиотеки (Arduino IDE -> Управлять библиотеками):
 //    FastLED (Daniel Garcia), DFRobotDFPlayerMini (DFRobot)
@@ -12,16 +12,14 @@
 // ============================================================
 
 #include <WiFi.h>
-#include <esp_now.h>
-#include <esp_wifi.h>
-#include <esp_arduino_version.h>
+#include <WebServer.h>
+#include <ESPmDNS.h>
 #include <Preferences.h>
 #include <time.h>
 #include <sys/time.h>
 #include <FastLED.h>
 #include <DFRobotDFPlayerMini.h>
 #include "config.h"
-#include "link_protocol.h"
 #include "net.h"
 
 // ---------------------------------------------------------------- лента
@@ -54,6 +52,7 @@ Preferences prefs;
 struct Settings {
   uint8_t alH, alM;      // время будильника
   bool    alOn;          // будильник включён
+  uint8_t days;          // дни недели: бит 0 — воскресенье, 1 — понедельник … 6 — суббота
   uint8_t dur;           // длительность рассвета, мин
   uint8_t vol;           // громкость 0..30
 } S;
@@ -63,6 +62,8 @@ void loadSettings() {
   S.alH  = prefs.getUChar("alH", DEFAULT_ALARM_HOUR);
   S.alM  = prefs.getUChar("alM", DEFAULT_ALARM_MINUTE);
   S.alOn = prefs.getBool("alOn", true);
+  S.days = prefs.getUChar("days", 0x7F) & 0x7F;
+  if (!S.days) S.days = 0x7F;
   S.dur  = prefs.getUChar("dur", DEFAULT_SUNRISE_MIN);
   S.vol  = prefs.getUChar("vol", DEFAULT_VOLUME);
   prefs.end();
@@ -71,6 +72,7 @@ void saveSettings() {
   prefs.begin("budilnik", false);
   prefs.putUChar("alH", S.alH);  prefs.putUChar("alM", S.alM);
   prefs.putBool("alOn", S.alOn); prefs.putUChar("dur", S.dur);
+  prefs.putUChar("days", S.days);
   prefs.putUChar("vol", S.vol);
   prefs.end();
 }
@@ -79,13 +81,20 @@ void saveSettings() {
 bool timeValid() { return time(nullptr) > 1600000000; }
 double nowSec() { timeval tv; gettimeofday(&tv, nullptr); return tv.tv_sec + tv.tv_usec / 1e6; }
 
-// Ближайший будильник: сегодняшний, пока он ещё не «отзвенел» полностью, иначе завтрашний
-time_t alarmFor(time_t now) {
-  tm t; localtime_r(&now, &t);
-  t.tm_hour = S.alH; t.tm_min = S.alM; t.tm_sec = 0; t.tm_isdst = -1;
-  time_t a = mktime(&t);
-  if (now >= a + AUTO_OFF_MIN * 60L) { t.tm_mday += 1; t.tm_isdst = -1; a = mktime(&t); }
-  return a;
+// Ближайший будильник, который ещё не «отзвенел» полностью (звонок + AUTO_OFF_MIN минут),
+// с учётом дней недели. 0 — ни одного дня не выбрано.
+time_t nextAlarm(time_t from) {
+  if (!(S.days & 0x7F)) return 0;
+  tm base; localtime_r(&from, &base);
+  for (int d = -1; d <= 7; d++) {                 // со вчерашнего: поздний будильник мог ещё не закончиться
+    tm t = base;
+    t.tm_mday += d; t.tm_hour = S.alH; t.tm_min = S.alM; t.tm_sec = 0; t.tm_isdst = -1;
+    time_t a = mktime(&t);
+    tm chk; localtime_r(&a, &chk);
+    if (!(S.days & (1 << chk.tm_wday))) continue;
+    if (a + AUTO_OFF_MIN * 60L > from) return a;
+  }
+  return 0;
 }
 
 // ---------------------------------------------------------------- состояние будильника
@@ -99,13 +108,13 @@ time_t snoozeUntil = 0;
 void armAlarm() {
   if (!timeValid()) return;
   time_t now = time(nullptr);
-  time_t a = alarmFor(now);
-  doneAlarm = (now >= a) ? a : 0;
+  time_t a = nextAlarm(now);
+  doneAlarm = (a && now >= a) ? a : 0;
 }
 
 // ---------------------------------------------------------------- свет
 constexpr int LAMP_STEPS = 20;
-int   lampLevel = 0;        // 0..LAMP_STEPS, ночник/лампа (ползунок на часах)
+int   lampLevel = 0;        // 0..LAMP_STEPS, ночник/лампа (ползунок в приложении)
 float shownQ = 0;           // плавно догоняет нужную яркость лампы
 bool  ledsDark = true;
 
@@ -220,8 +229,8 @@ void updateAlarm() {
 
   time_t now = time(nullptr);
   if (mode == IDLE && S.alOn) {
-    time_t a = alarmFor(now);
-    if (a != doneAlarm && now >= a - S.dur * 60L) {
+    time_t a = nextAlarm(now);
+    if (a && a != doneAlarm && now >= a - S.dur * 60L) {
       activeAlarm = a;
       snoozeUntil = 0;
       lampLevel = 0;
@@ -254,7 +263,7 @@ void updateLeds() {
 }
 
 // ---------------------------------------------------------------- бра (лампа WiZ)
-// Подхватывает конец рассвета, звонок и лампу стеллажа с часов
+// Подхватывает конец рассвета, звонок и лампу стеллажа
 void updateSconce() {
   if (!sconceConfigured()) return;
   LampState s = {false, 0, 0};
@@ -275,185 +284,174 @@ void updateSconce() {
   setLampWant(s);
 }
 
-// ---------------------------------------------------------------- радиосвязь с часами
-const uint8_t BCAST[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
-portMUX_TYPE linkMux = portMUX_INITIALIZER_UNLOCKED;
-volatile bool linkNew = false;
-CmdPkt linkBuf;
-uint32_t ackBoot = 0;        // последняя выполненная команда
-uint16_t ackSeq = 0;
-bool stateDirty = true;      // что-то поменялось — отправить часам сразу
-
-static void onLinkData(const uint8_t* data, int len) {
-  if (len != (int)sizeof(CmdPkt)) return;
-  CmdPkt p; memcpy(&p, data, sizeof p);
-  if (p.magic != LINK_MAGIC || p.type != PKT_CMD || p.group != LINK_GROUP) return;
-  if (p.seq == 0) return;                    // «я тут» — ничего делать не надо
-  portENTER_CRITICAL(&linkMux);
-  linkBuf = p; linkNew = true;
-  portEXIT_CRITICAL(&linkMux);
-}
-#if ESP_ARDUINO_VERSION_MAJOR >= 3
-void onRecv(const esp_now_recv_info_t*, const uint8_t* data, int len) { onLinkData(data, len); }
-#else
-void onRecv(const uint8_t*, const uint8_t* data, int len) { onLinkData(data, len); }
-#endif
-
-void linkBegin() {
-  if (esp_now_init() != ESP_OK) { Serial.println("ESP-NOW не запустился"); return; }
-  esp_now_register_recv_cb(onRecv);
-  esp_now_peer_info_t peer = {};
-  memcpy(peer.peer_addr, BCAST, 6);
-  peer.channel = 0;                          // текущий канал (канал роутера)
-  peer.encrypt = false;
-  esp_now_add_peer(&peer);
-}
-
-// ---------------------------------------------------------------- команды с часов
+// ---------------------------------------------------------------- команды из приложения
 bool volTest = false;
 uint32_t volTestUntil = 0;
 
-void runCommand(const CmdPkt& c) {
-  switch (c.cmd) {
-    case CMD_ALARM:
-      S.alH = constrain(c.a, 0, 23); S.alM = constrain(c.b, 0, 59); S.alOn = c.c != 0;
-      saveSettings(); armAlarm();
-      break;
-    case CMD_DURATION: S.dur = constrain(c.a, 5, 60); saveSettings(); armAlarm(); break;
-    case CMD_VOLUME:
-      S.vol = constrain(c.a, 0, 30); saveSettings();
-      if (volTest && dfOk) { if (S.vol) dfp.volume(S.vol); else dfp.stop(); }
-      break;
-    case CMD_VOL_TEST:
-      if (mode != IDLE || !dfOk) break;
-      if (c.a && S.vol) { dfp.volume(S.vol); dfp.loop(1); volTest = true; volTestUntil = millis() + 8000; }
-      else if (volTest) { dfp.stop(); volTest = false; }
-      break;
-    case CMD_LAMP:
-      if (mode == IDLE) lampLevel = constrain(c.a, 0, LAMP_STEPS);
-      break;
-    case CMD_ROOM:
-      if (c.a >= 0 && c.a < roomN) {
-        roomCommand(c.a, c.b != 0);
-        if (roomItem(c.a).kind == ROOM_ALL_OFF && mode == IDLE) lampLevel = 0;   // и ленту тоже
-      }
-      break;
-    case CMD_SNOOZE:
-      if (mode == RINGING) { stopSound(); snoozeUntil = time(nullptr) + SNOOZE_MIN * 60; }
-      break;
-    case CMD_AWAKE:
-      if (mode != IDLE) { shownQ = 1; finishAlarm(LAMP_AFTER_WAKE); }
-      break;
-    case CMD_CANCEL:
-      if (mode == SUNRISE) {
-        shownQ = (float)((nowSec() - (activeAlarm - S.dur * 60.0)) / (S.dur * 60.0));
-        finishAlarm(false);
-      }
-      break;
-    case CMD_SET_TIME: {
-      time_t n = timeValid() ? time(nullptr) : 1767225600;   // если даты нет — 01.01.2026
-      tm t; localtime_r(&n, &t);
-      t.tm_hour = constrain(c.a, 0, 23); t.tm_min = constrain(c.b, 0, 59); t.tm_sec = 0; t.tm_isdst = -1;
-      timeval tv = { mktime(&t), 0 };
-      settimeofday(&tv, nullptr);
-      armAlarm();
-      break;
-    }
+void cmdAlarm(int h, int m, bool on, int days) {
+  S.alH = constrain(h, 0, 23); S.alM = constrain(m, 0, 59); S.alOn = on;
+  if ((days & 0x7F) != 0) S.days = days & 0x7F;     // хотя бы один день должен остаться
+  saveSettings(); armAlarm();
+}
+void cmdDuration(int v) { S.dur = constrain(v, 5, 60); saveSettings(); armAlarm(); }
+void cmdVolume(int v) {
+  S.vol = constrain(v, 0, 30); saveSettings();
+  if (volTest && dfOk) { if (S.vol) dfp.volume(S.vol); else { dfp.stop(); volTest = false; } }
+}
+void cmdVolTest(bool on) {
+  if (mode != IDLE || !dfOk) return;
+  if (on && S.vol) { dfp.volume(S.vol); dfp.loop(1); volTest = true; volTestUntil = millis() + 8000; }
+  else if (volTest) { dfp.stop(); volTest = false; }
+}
+void cmdLamp(int v) { if (mode == IDLE) lampLevel = constrain(v, 0, LAMP_STEPS); }
+void cmdRoom(int k, bool on) {
+  if (k < 0 || k >= roomN) return;
+  roomCommand(k, on);
+  if (roomItem(k).kind == ROOM_ALL_OFF && mode == IDLE) lampLevel = 0;   // и ленту тоже
+}
+void cmdSnooze() { if (mode == RINGING) { stopSound(); snoozeUntil = time(nullptr) + SNOOZE_MIN * 60; } }
+void cmdAwake() { if (mode != IDLE) { shownQ = 1; finishAlarm(LAMP_AFTER_WAKE); } }
+void cmdCancel() {
+  if (mode == SUNRISE) {
+    shownQ = (float)((nowSec() - (activeAlarm - S.dur * 60.0)) / (S.dur * 60.0));
+    finishAlarm(false);
   }
 }
-
-void handleLink() {
-  if (!linkNew) return;
-  CmdPkt p;
-  portENTER_CRITICAL(&linkMux);
-  p = linkBuf; linkNew = false;
-  portEXIT_CRITICAL(&linkMux);
-  if (p.boot == ackBoot && p.seq == ackSeq) return;   // эту уже выполнили (часы повторяют, пока не увидят ответ)
-  runCommand(p);
-  ackBoot = p.boot; ackSeq = p.seq;
-  stateDirty = true;
+// Время с телефона — когда блок сам его не знает (нет интернета или Wi-Fi роутера)
+void cmdSetTime(long long epoch) {
+  if (epoch < 1600000000LL) return;
+  timeval tv = { (time_t)epoch, 0 };
+  settimeofday(&tv, nullptr);
+  armAlarm();
 }
 
-// ---------------------------------------------------------------- состояние для часов
-bool isDayTime() {
-  if (!timeValid()) return true;
-  time_t n = time(nullptr); tm t; localtime_r(&n, &t);
-  return t.tm_hour >= DAY_FROM_HOUR && t.tm_hour < NIGHT_FROM_HOUR;
+// ---------------------------------------------------------------- кнопка на стеллаже
+// Рассвет или звонок — выключает будильник. Будильник молчит, а свет горит — гасит свет.
+void updateButton() {
+  static bool down = false;
+  static uint32_t changed = 0;
+  bool pressed = digitalRead(PIN_BUTTON) == LOW;
+  uint32_t now = millis();
+  if (pressed == down || now - changed < 40) return;    // дребезг контактов
+  down = pressed; changed = now;
+  if (!pressed) return;                                 // срабатываем на нажатие
+  if (mode == SUNRISE) cmdCancel();
+  else if (mode == RINGING) cmdAwake();
+  else if (volTest) cmdVolTest(false);
+  else lampLevel = 0;
+  Serial.println("Кнопка");
 }
 
+// ---------------------------------------------------------------- состояние для приложения
 // Сколько секунд до начала следующего рассвета (0 — будильник выключен или время неизвестно)
-uint32_t secondsToSunrise() {
-  if (!S.alOn || !timeValid() || mode != IDLE) return 0;
+time_t upcomingAlarm() {
+  if (!S.alOn || !timeValid()) return 0;
   time_t now = time(nullptr);
-  time_t a = alarmFor(now);
-  if (a == doneAlarm) {                                   // сегодняшний уже был — значит завтра
-    tm t; localtime_r(&a, &t); t.tm_mday += 1; t.tm_isdst = -1; a = mktime(&t);
-  }
-  long left = (long)(a - S.dur * 60L - now);
-  return left > 0 ? (uint32_t)left : 1;
+  time_t a = nextAlarm(now);
+  if (a && a == doneAlarm) a = nextAlarm(a + AUTO_OFF_MIN * 60L);   // этот уже был — значит следующий
+  return a;
 }
 
-void buildState(StatePkt& p) {
-  memset(&p, 0, sizeof p);
-  p.magic = LINK_MAGIC; p.type = PKT_STATE; p.group = LINK_GROUP;
+const char* modeName() { return mode == SUNRISE ? "sunrise" : mode == RINGING ? "ringing" : "idle"; }
+
+void jsonStr(String& o, const char* s) {
+  o += '"';
+  for (; *s; s++) {
+    if (*s == '"' || *s == '\\') { o += '\\'; o += *s; }
+    else if ((uint8_t)*s >= 0x20) o += *s;
+  }
+  o += '"';
+}
+
+String stateJson() {
+  char b[200];
+  String o; o.reserve(1200);
+  o += "{";
   if (timeValid()) {
     time_t n = time(nullptr); tm t; localtime_r(&n, &t);
-    p.flags |= ST_TIME_VALID;
-    p.year = t.tm_year + 1900; p.mon = t.tm_mon + 1; p.mday = t.tm_mday; p.wday = t.tm_wday;
-    p.hour = t.tm_hour; p.min = t.tm_min; p.sec = t.tm_sec;
-  }
-  if (WiFi.status() == WL_CONNECTED) p.flags |= ST_WIFI;
-  if (!isDayTime()) p.flags |= ST_NIGHT;
-  if (dfOk) p.flags |= ST_SOUND;
-  if (sconceConfigured()) p.flags |= ST_SCONCE;
-  p.mode = mode == SUNRISE ? MODE_SUNRISE : mode == RINGING ? MODE_RINGING : MODE_IDLE;
-  if (mode != IDLE) p.sunPct = (uint8_t)(sunProgress() * 100);
-  if (mode == RINGING && !soundOn && timeValid()) {
-    long left = (long)(snoozeUntil - time(nullptr));
-    if (left > 0) { p.flags |= ST_SNOOZE; p.snoozeLeft = (uint16_t)left; }
-  }
-  p.alH = S.alH; p.alM = S.alM; p.alOn = S.alOn; p.dur = S.dur; p.vol = S.vol;
-  p.lamp = lampLevel;
-  p.sconceFrom = SCONCE_FROM_LEVEL;
+    snprintf(b, sizeof b, "\"time\":{\"epoch\":%lld,\"y\":%d,\"mo\":%d,\"d\":%d,\"wd\":%d,\"h\":%d,\"m\":%d,\"s\":%d},",
+             (long long)n, t.tm_year + 1900, t.tm_mon + 1, t.tm_mday, t.tm_wday, t.tm_hour, t.tm_min, t.tm_sec);
+    o += b;
+  } else o += "\"time\":null,";
+  snprintf(b, sizeof b, "\"wifi\":%d,\"sound\":%d,\"sconce\":%d,\"sconceFrom\":%d,\"lampMax\":%d,\"snoozeMin\":%d,",
+           WiFi.status() == WL_CONNECTED, dfOk, sconceConfigured(), SCONCE_FROM_LEVEL, LAMP_STEPS, SNOOZE_MIN);
+  o += b;
+  snprintf(b, sizeof b, "\"mode\":\"%s\",\"sun\":%d,", modeName(), mode != IDLE ? (int)(sunProgress() * 100) : 0);
+  o += b;
+  long snoozeLeft = 0;
+  if (mode == RINGING && !soundOn && timeValid()) snoozeLeft = max(0L, (long)(snoozeUntil - time(nullptr)));
+  time_t up = upcomingAlarm();
+  long ringIn = up ? max(0L, (long)(up - time(nullptr))) : -1;
+  snprintf(b, sizeof b, "\"snooze\":%ld,\"ringIn\":%ld,\"activeAt\":%lld,",
+           snoozeLeft, ringIn, (long long)(mode != IDLE ? activeAlarm : 0));
+  o += b;
+  snprintf(b, sizeof b, "\"alarm\":{\"h\":%d,\"m\":%d,\"on\":%d,\"days\":%d},\"dur\":%d,\"vol\":%d,\"lamp\":%d,\"volTest\":%d,",
+           S.alH, S.alM, S.alOn, S.days, S.dur, S.vol, lampLevel, volTest);
+  o += b;
   Weather w = getWeather();
-  if (WEATHER_ENABLED && w.valid && millis() - w.ms < 3 * 3600000UL) {   // старше 3 часов — не показываем
-    p.wx = weatherIcon(w.code); p.wxTemp10 = (int16_t)lroundf(w.temp * 10); p.wxDay = w.isDay;
+  if (WEATHER_ENABLED && w.valid && millis() - w.ms < 3 * 3600000UL) {     // старше 3 часов — не показываем
+    snprintf(b, sizeof b, "\"wx\":{\"icon\":\"%s\",\"t\":%.1f,\"day\":%d},", weatherIcon(w.code), w.temp, w.isDay);
+    o += b;
+  } else o += "\"wx\":null,";
+  int8_t st[ROOM_MAX_ITEMS]; uint8_t busy;
+  roomSnapshot(st, busy);
+  o += "\"room\":[";
+  for (int k = 0; k < roomN; k++) {
+    const RoomItem& it = roomItem(k);
+    if (k) o += ',';
+    o += "{\"name\":"; jsonStr(o, it.name);
+    snprintf(b, sizeof b, ",\"icon\":\"%s\",\"all\":%d,\"state\":%d,\"busy\":%d}",
+             roomIconName(it.icon), it.kind == ROOM_ALL_OFF, st[k], (busy >> k) & 1);
+    o += b;
   }
-  p.roomN = roomN;
-  roomSnapshot(p.roomState, p.roomBusy);
-  p.alarmIn = secondsToSunrise();
-  p.ackBoot = ackBoot; p.ackSeq = ackSeq;
+  o += "]}";
+  return o;
 }
 
+// ---------------------------------------------------------------- веб-сервер: API для приложения
+//  GET /api/state                 — всё состояние в JSON
+//  GET|POST /api/cmd?c=...        — команда, в ответ новое состояние:
+//    alarm&h=7&m=0&on=1&days=127  dur&v=30  vol&v=20  test&v=1  lamp&v=0..20  room&i=0&on=1
+//    snooze  awake  cancel  stop  time&t=<unix-время>
+WebServer server(80);
+
 void sendState() {
-  static StatePkt last;
-  static uint32_t lastSend = 0, lastRoom = 0;
-  uint32_t ms = millis();
-  StatePkt p; buildState(p);
-  // Секунды меняются каждую секунду — это не повод слать чаще, чем 4 раза в секунду
-  bool changed = memcmp(&p, &last, offsetof(StatePkt, sec)) != 0 ||
-                 memcmp((uint8_t*)&p + offsetof(StatePkt, mode), (uint8_t*)&last + offsetof(StatePkt, mode),
-                        sizeof p - offsetof(StatePkt, mode)) != 0;
-  if (stateDirty || changed || ms - lastSend > 250) {
-    esp_now_send(BCAST, (const uint8_t*)&p, sizeof p);
-    last = p; lastSend = ms; stateDirty = false;
-  }
-  if (ms - lastRoom > 2000) {                  // названия устройств — раз в 2 секунды
-    lastRoom = ms;
-    RoomPkt r; memset(&r, 0, sizeof r);
-    r.magic = LINK_MAGIC; r.type = PKT_ROOM; r.group = LINK_GROUP; r.n = roomN;
-    for (int k = 0; k < roomN; k++) {
-      r.it[k].icon = roomItem(k).icon;
-      r.it[k].kind = roomItem(k).kind == ROOM_ALL_OFF ? RK_ALL_OFF : RK_SWITCH;
-      strncpy(r.it[k].name, roomItem(k).name, sizeof r.it[k].name - 1);
-    }
-    esp_now_send(BCAST, (const uint8_t*)&r, sizeof r);
-  }
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json", stateJson());
+}
+
+long argNum(const char* k, long d) { return server.hasArg(k) ? server.arg(k).toInt() : d; }
+
+void handleCmd() {
+  String c = server.arg("c");
+  if (c == "alarm")       cmdAlarm(argNum("h", S.alH), argNum("m", S.alM), argNum("on", S.alOn) != 0, argNum("days", S.days));
+  else if (c == "dur")    cmdDuration(argNum("v", S.dur));
+  else if (c == "vol")    cmdVolume(argNum("v", S.vol));
+  else if (c == "test")   cmdVolTest(argNum("v", 1) != 0);
+  else if (c == "lamp")   cmdLamp(argNum("v", lampLevel));
+  else if (c == "room")   cmdRoom(argNum("i", -1), argNum("on", 1) != 0);
+  else if (c == "snooze") cmdSnooze();
+  else if (c == "awake")  cmdAwake();
+  else if (c == "cancel") cmdCancel();
+  else if (c == "stop")   { if (mode == SUNRISE) cmdCancel(); else cmdAwake(); }   // «выключи будильник» для Siri
+  else if (c == "time")   cmdSetTime(atoll(server.arg("t").c_str()));
+  else { server.send(400, "text/plain", "unknown command"); return; }
+  sendState();
+}
+
+void webBegin() {
+  server.on("/", HTTP_GET, [] { server.send(200, "text/plain; charset=utf-8", "Светобудильник на связи. Управление — в приложении «Рассвет».\n"); });
+  server.on("/api/state", HTTP_GET, sendState);
+  server.on("/api/cmd", handleCmd);                 // GET и POST: GET удобен для «Быстрых команд» на iPhone
+  server.onNotFound([] { server.send(404, "text/plain", "not found"); });
+  server.begin();
+  if (MDNS.begin(MDNS_NAME)) MDNS.addService("http", "tcp", 80);
 }
 
 // ---------------------------------------------------------------- старт
 void setup() {
   Serial.begin(115200);
+  pinMode(PIN_BUTTON, INPUT_PULLUP);
   loadSettings();
   buildLut();
   buildHeights();
@@ -470,28 +468,37 @@ void setup() {
   Serial.println(dfOk ? "DFPlayer OK" : "DFPlayer не найден (проверь провода и карту памяти)");
 
   WiFi.persistent(false);
-  WiFi.mode(WIFI_STA);
-  WiFi.setSleep(false);                     // иначе ESP-NOW пропускает пакеты от часов
+  WiFi.setHostname(MDNS_NAME);
   if (strlen(WIFI_SSID)) {
+    WiFi.mode(WIFI_STA);
+    WiFi.setSleep(false);                   // приложение отвечает быстрее
     WiFi.setAutoReconnect(true);
     WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
     configTzTime(TZ_INFO, "pool.ntp.org", "ru.pool.ntp.org", "time.google.com");
   } else {
-    esp_wifi_set_channel(LINK_CHANNEL, WIFI_SECOND_CHAN_NONE);
+    // Без домашнего Wi-Fi блок сам раздаёт сеть, время берёт с телефона
+    WiFi.mode(WIFI_AP);
+    WiFi.softAP(AP_NAME, AP_PASSWORD);
     setenv("TZ", TZ_INFO, 1);
     tzset();
+    Serial.printf("Своя сеть «%s», приложение: http://192.168.4.1\n", AP_NAME);
   }
-  linkBegin();
   netBegin();
-  Serial.print("MAC основного блока: "); Serial.println(WiFi.macAddress());
+  webBegin();
 }
 
 void loop() {
-  handleLink();
+  static wl_status_t lastWifi = WL_IDLE_STATUS;
+  if (WiFi.status() != lastWifi) {
+    lastWifi = WiFi.status();
+    if (lastWifi == WL_CONNECTED)
+      Serial.printf("Wi-Fi: подключено. Приложение: http://%s.local или http://%s\n", MDNS_NAME, WiFi.localIP().toString().c_str());
+  }
+  server.handleClient();
+  updateButton();
   updateAlarm();
   if (volTest && (mode != IDLE || millis() > volTestUntil)) { if (mode == IDLE && dfOk) dfp.stop(); volTest = false; }
   updateLeds();
   updateSconce();
-  sendState();
   delay(1);
 }

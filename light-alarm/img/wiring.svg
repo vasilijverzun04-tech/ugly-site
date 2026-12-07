@@ -1,9 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1010 620" width="1010" height="620" font-family="Arial, Helvetica, sans-serif">
-<rect width="1010" height="620" fill="#fff"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1010 640" width="1010" height="640" font-family="Arial, Helvetica, sans-serif">
+<rect width="1010" height="640" fill="#fff"/>
 <text x="20" y="28" text-anchor="start" font-size="20" fill="#111" font-weight="bold">Схема подключения светового будильника</text>
 <rect x="20" y="45" width="210" height="75" rx="8" fill="#fde2e2" stroke="#333" stroke-width="2"/>
 <text x="125.0" y="67" text-anchor="middle" font-weight="bold" font-size="15">Блок питания 5 В 10 А</text>
-<text x="125.0" y="85" text-anchor="middle" font-size="12" fill="#555">закрытый адаптер со штекером</text>
+<text x="125.0" y="85" text-anchor="middle" font-size="12" fill="#555">настольный, со штекером</text>
 <text x="125.0" y="100" text-anchor="middle" font-size="12" fill="#555">+ гнездо с клеммами</text>
 <polyline points="230,70 250,70 250,140 990,140" fill="none" stroke="#d62828" stroke-width="3.5" stroke-linejoin="round"/>
 <polyline points="230,100 240,100 240,180 990,180" fill="none" stroke="#222" stroke-width="3.5" stroke-linejoin="round"/>
@@ -13,7 +13,10 @@
 <text x="400.0" y="222" text-anchor="middle" font-weight="bold" font-size="15">ESP32 DevKit</text>
 <text x="400.0" y="240" text-anchor="middle" font-size="12" fill="#555">«мозги» — в коробке</text>
 <text x="308" y="259" text-anchor="start" font-size="12" fill="#999">3V3</text>
-<text x="308" y="284" text-anchor="start" font-size="12" fill="#999">GND</text>
+<text x="308" y="309" text-anchor="start" font-size="12" fill="#222">GND</text>
+<circle cx="300" cy="305" r="4" fill="#222"/>
+<text x="308" y="344" text-anchor="start" font-size="12" fill="#222">GPIO27</text>
+<circle cx="300" cy="340" r="4" fill="#15803d"/>
 <text x="492" y="259" text-anchor="end" font-size="12" fill="#222">VIN (5V)</text>
 <circle cx="500" cy="255" r="4" fill="#d62828"/>
 <text x="492" y="284" text-anchor="end" font-size="12" fill="#222">GND</text>
@@ -28,27 +31,32 @@
 <circle cx="520" cy="140" r="4" fill="#d62828"/>
 <polyline points="500,280 540,280 540,180" fill="none" stroke="#222" stroke-width="2.2" stroke-linejoin="round"/>
 <circle cx="540" cy="180" r="4" fill="#222"/>
-<path d="M 327.4 337.4 A 18 18 0 0 0 327.4 362.6" fill="none" stroke="#0e7490" stroke-width="3"/>
-<path d="M 319.0 329.0 A 30 30 0 0 0 319.0 371.0" fill="none" stroke="#0e7490" stroke-width="3"/>
-<path d="M 310.6 320.6 A 42 42 0 0 0 310.6 379.4" fill="none" stroke="#0e7490" stroke-width="3"/>
-<circle cx="340" cy="350" r="5" fill="#0e7490"/>
-<rect x="20" y="300" width="215" height="110" rx="8" fill="#cffafe" stroke="#0e7490" stroke-width="2"/>
-<text x="127.5" y="322" text-anchor="middle" font-weight="bold" font-size="15">Часы с экраном 4.3"</text>
-<text x="127.5" y="340" text-anchor="middle" font-size="12" fill="#555">на другом конце комнаты,</text>
-<text x="127.5" y="355" text-anchor="middle" font-size="12" fill="#555">связь по радио (ESP-NOW),</text>
-<text x="127.5" y="370" text-anchor="middle" font-size="12" fill="#555">сенсорный экран, аккумулятор.</text>
-<text x="127.5" y="385" text-anchor="middle" font-size="12" fill="#555">Плата готовая — без пайки</text>
-<rect x="600" y="200" width="150" height="120" rx="8" fill="#ede9fe" stroke="#333" stroke-width="2"/>
-<text x="675.0" y="222" text-anchor="middle" font-weight="bold" font-size="15">74AHCT125</text>
-<text x="675.0" y="240" text-anchor="middle" font-size="12" fill="#555">сдвиг уровня 3.3→5 В</text>
-<text x="608" y="259" text-anchor="start" font-size="11.5" fill="#222">VCC</text>
+<path d="M 392.5 409.0 A 10 10 0 0 1 407.5 409.0" fill="none" stroke="#0e7490" stroke-width="3"/>
+<path d="M 386.5 404.2 A 18 18 0 0 1 413.5 404.2" fill="none" stroke="#0e7490" stroke-width="3"/>
+<path d="M 380.5 399.4 A 26 26 0 0 1 419.5 399.4" fill="none" stroke="#0e7490" stroke-width="3"/>
+<circle cx="400.0" cy="415" r="3.5" fill="#0e7490"/>
+<text x="400.0" y="435" text-anchor="middle" font-size="11.5" fill="#0e7490" font-weight="bold">Wi‑Fi → приложение</text>
+<rect x="20" y="280" width="200" height="110" rx="8" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+<text x="120.0" y="302" text-anchor="middle" font-weight="bold" font-size="15">Кнопка «стоп»</text>
+<text x="120.0" y="320" text-anchor="middle" font-size="12" fill="#555">на стеллаже, без фиксации.</text>
+<text x="120.0" y="335" text-anchor="middle" font-size="12" fill="#555">Выключает будильник,</text>
+<text x="120.0" y="350" text-anchor="middle" font-size="12" fill="#555">второе нажатие гасит свет</text>
+<polyline points="300,305 260,305 260,400 150,400 150,390" fill="none" stroke="#222" stroke-width="2.2" stroke-linejoin="round"/>
+<polyline points="300,340 240,340 240,372 220,372" fill="none" stroke="#15803d" stroke-width="2.2" stroke-linejoin="round"/>
+<circle cx="60" cy="430" r="0"/>
+<text x="270" y="330" text-anchor="start" font-size="12" fill="#222"></text>
+<rect x="600" y="200" width="160" height="130" rx="8" fill="#ede9fe" stroke="#333" stroke-width="2"/>
+<text x="680.0" y="222" text-anchor="middle" font-weight="bold" font-size="15">74HCT08</text>
+<text x="680.0" y="240" text-anchor="middle" font-size="12" fill="#555">сдвиг уровня 3.3→5 В</text>
+<text x="608" y="259" text-anchor="start" font-size="11.5" fill="#222">14 VCC</text>
 <circle cx="600" cy="255" r="4" fill="#d62828"/>
-<text x="608" y="284" text-anchor="start" font-size="11.5" fill="#222">GND, 1OE</text>
+<text x="608" y="284" text-anchor="start" font-size="11.5" fill="#222">7 GND</text>
 <circle cx="600" cy="280" r="4" fill="#222"/>
-<text x="608" y="309" text-anchor="start" font-size="11.5" fill="#222">1A</text>
+<text x="608" y="309" text-anchor="start" font-size="11.5" fill="#222">1+2 вход</text>
 <circle cx="600" cy="305" r="4" fill="#c2410c"/>
-<text x="742" y="309" text-anchor="end" font-size="11.5" fill="#222">1Y</text>
-<circle cx="750" cy="305" r="4" fill="#c2410c"/>
+<text x="752" y="309" text-anchor="end" font-size="11.5" fill="#222">3 выход</text>
+<circle cx="760" cy="305" r="4" fill="#c2410c"/>
+<text x="680.0" y="322" text-anchor="middle" font-size="10.5" fill="#777">(или 74AHCT125)</text>
 <polyline points="585,140 585,255 600,255" fill="none" stroke="#d62828" stroke-width="2.2" stroke-linejoin="round"/>
 <circle cx="585" cy="140" r="4" fill="#d62828"/>
 <polyline points="565,180 565,280 600,280" fill="none" stroke="#222" stroke-width="2.2" stroke-linejoin="round"/>
@@ -57,7 +65,7 @@
 <rect x="840" y="225" width="160" height="120" rx="8" fill="#ffedd5" stroke="#333" stroke-width="2"/>
 <text x="920.0" y="247" text-anchor="middle" font-weight="bold" font-size="15">Лента WS2812B</text>
 <text x="920.0" y="265" text-anchor="middle" font-size="12" fill="#555">5 В, 60 светодиодов/м</text>
-<text x="920.0" y="280" text-anchor="middle" font-size="12" fill="#555">~4,5 м по заднему</text>
+<text x="920.0" y="280" text-anchor="middle" font-size="12" fill="#555">~6 м по заднему</text>
 <text x="920.0" y="295" text-anchor="middle" font-size="12" fill="#555">периметру стеллажа</text>
 <polyline points="870,140 870,225" fill="none" stroke="#d62828" stroke-width="2.2" stroke-linejoin="round"/>
 <circle cx="870" cy="140" r="4" fill="#d62828"/>
@@ -65,10 +73,10 @@
 <polyline points="970,180 970,225" fill="none" stroke="#222" stroke-width="2.2" stroke-linejoin="round"/>
 <circle cx="970" cy="180" r="4" fill="#222"/>
 <text x="964" y="218" text-anchor="end" font-size="11" fill="#222" font-weight="bold">GND</text>
-<polyline points="750,305 779.0,305" fill="none" stroke="#c2410c" stroke-width="2.2" stroke-linejoin="round"/>
-<polyline points="811.0,305 840,305" fill="none" stroke="#c2410c" stroke-width="2.2" stroke-linejoin="round"/>
-<rect x="779.0" y="299" width="32" height="12" fill="#fff" stroke="#c2410c" stroke-width="2"/>
-<text x="795.0" y="295" text-anchor="middle" font-size="11" fill="#222">330 Ом</text>
+<polyline points="760,305 784.0,305" fill="none" stroke="#c2410c" stroke-width="2.2" stroke-linejoin="round"/>
+<polyline points="816.0,305 840,305" fill="none" stroke="#c2410c" stroke-width="2.2" stroke-linejoin="round"/>
+<rect x="784.0" y="299" width="32" height="12" fill="#fff" stroke="#c2410c" stroke-width="2"/>
+<text x="800.0" y="295" text-anchor="middle" font-size="11" fill="#222">330 Ом</text>
 <text x="836" y="325" text-anchor="end" font-size="11" fill="#c2410c" font-weight="bold">DIN</text>
 <circle cx="840" cy="305" r="4" fill="#c2410c"/>
 <polyline points="920,140 920,153" fill="none" stroke="#d62828" stroke-width="2.2" stroke-linejoin="round"/>
@@ -91,7 +99,6 @@
 <circle cx="600" cy="495" r="4" fill="#7c3aed"/>
 <text x="608" y="524" text-anchor="start" font-size="11.5" fill="#222">VCC</text>
 <circle cx="600" cy="520" r="4" fill="#d62828"/>
-<text x="608" y="522" text-anchor="start" font-size="12" fill="#222"></text>
 <polyline points="500,345 588,345 588,470 600,470" fill="none" stroke="#7c3aed" stroke-width="2.2" stroke-linejoin="round"/>
 <polyline points="500,370 520,370 520,495 530,495" fill="none" stroke="#7c3aed" stroke-width="2.2" stroke-linejoin="round"/>
 <polyline points="530,495 549.0,495" fill="none" stroke="#7c3aed" stroke-width="2.2" stroke-linejoin="round"/>
@@ -116,6 +123,7 @@
 <polygon points="852,445 890,420 890,520 852,495" fill="#e5e7eb" stroke="#333" stroke-width="2"/>
 <text x="900" y="465" text-anchor="start" font-size="13" fill="#111" font-weight="bold">Динамик</text>
 <text x="900" y="481" text-anchor="start" font-size="11.5" fill="#555">3 Вт, 4–8 Ом</text>
-<text x="20" y="568" text-anchor="start" font-size="12.5" fill="#333">Всё, кроме ленты и часов, лежит в коробке в стеллаже. Земли (GND) всех частей соединены вместе.</text>
-<text x="20" y="588" text-anchor="start" font-size="12.5" fill="#333">Сначала прошей ESP32 по USB, потом подключай блок питания. Ленту в первый раз проверь с ограничением тока из прошивки.</text>
+<text x="20" y="568" text-anchor="start" font-size="12.5" fill="#333">Всё, кроме ленты и кнопки, лежит в коробке в стеллаже. Земли (GND) всех частей соединены вместе.</text>
+<text x="20" y="588" text-anchor="start" font-size="12.5" fill="#333">74HCT08: ножки 1 и 2 вместе — вход от GPIO13; неиспользуемые входы 4, 5, 9, 10, 12, 13 — на GND. Вырез на корпусе — к ножке 1.</text>
+<text x="20" y="608" text-anchor="start" font-size="12.5" fill="#333">Сначала прошей ESP32 по USB, потом подключай блок питания. Ленту в первый раз проверь с ограничением тока из прошивки.</text>
 </svg>
