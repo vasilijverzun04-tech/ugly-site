@@ -1,186 +1,172 @@
 // ============================================================
-//  КОРПУС БЕСПРОВОДНЫХ ЧАСОВ ДЛЯ СВЕТОВОГО БУДИЛЬНИКА
-//  Матрица WS2812B 16x16, шаг 10 мм (плата 160x160 мм)
+//  КОРПУС ЧАСОВ С СЕНСОРНЫМ ЭКРАНОМ
+//  Под плату Waveshare ESP32-S3-Touch-LCD-4.3B (112.4 x 75.1 мм)
+//  и плоский аккумулятор LiPo за ней.
+//  Три детали: рамка (корпус), крышка, подставка.
 //  Открыть в OpenSCAD, выбрать part, F6, File -> Export -> STL.
-//  Готовые STL лежат рядом: chasy_front.stl, chasy_body.stl, chasy_knob.stl
+//
+//  ВАЖНО: размеры ниже со страницы платы. Глубину платы, место
+//  экрана и разъёма USB-C ЗАМЕРЬ штангенциркулем у своей платы
+//  и поправь, прежде чем печатать (см. README).
 // ============================================================
 
-part = "assembled";   // [assembled, standing, exploded, front, body, knob]
+part = "assembled";   // [assembled, exploded, frame, lid, stand]
 
-// ---------- матрица ----------
-N      = 16;      // светодиодов по стороне
-P      = 10;      // шаг, мм (у матриц 16x16 160x160 мм — 10)
-M      = N * P;   // размер матрицы
+// ---------- плата (замерь!) ----------
+pcb_w   = 112.4;   // ширина платы
+pcb_h   = 75.1;    // высота платы
+pcb_t   = 13;      // глубина: от стекла экрана до самой высокой детали сзади
+tol     = 0.4;     // зазор вокруг платы
 
-// ---------- передняя часть (решётка + рассеиватель) ----------
-tol    = 0.5;     // зазор вокруг платы матрицы
-wall   = 2.4;     // толщина стенок
-diff_t = 0.6;     // белый рассеиватель: первые 3 слоя по 0.2 мм
-grid_d = 10;      // глубина решётки (чем глубже — тем чётче квадратики)
-grid_w = 1.2;     // толщина перегородок решётки
+// окно экрана: видимая область 4.3" 800x480 — 95.04 x 53.86 мм
+win_w   = 95.6;
+win_h   = 54.4;
+win_dx  = 0;       // смещение центра экрана от центра платы: вправо +, если смотреть спереди
+win_dy  = 0;       //                                         вверх +
 
-// ---------- корпус ----------
-fit    = 0.25;    // зазор: передняя часть вставляется в корпус
-depth  = 42;      // общая глубина часов
-back_t = 2.4;     // толщина задней стенки
-ledge_w = 1.6;    // уступ внутри корпуса, на него ложится передняя часть
-foam   = 2;       // поролон/вспененный скотч на стойках — прижимает матрицу
-enc_d  = 7.4;     // отверстие под резьбу энкодера (M7)
-enc_x  = 45;      // где энкодер на верхней стенке (вправо от центра, если смотреть спереди)
-usb_w  = 9.6;     // отверстие под гнездо USB-C (питание)
-usb_h  = 3.8;
-keyholes = true;  // отверстия, чтобы повесить на стену на два шурупа
+// ---------- разъём USB-C (замерь!) ----------
+usb_side = "right"; // [left, right, bottom, top] — на какой стороне платы, если смотреть спереди
+usb_pos  = 0;       // смещение вдоль стороны от её середины (вверх/вправо +)
+usb_z    = 9;       // от стекла экрана до середины гнезда
+usb_w    = 13;      // окно под штекер (с запасом)
+usb_h    = 7.5;
 
 // ---------- аккумулятор ----------
-battery  = true;  // true — часы с аккумулятором 18650 и платой зарядки TP4056
-usb_y    = -40;   // окошко зарядки — в левой стенке (если смотреть спереди), ближе к низу
-usb_z    = 7.5;   // высота центра гнезда над дном (плата TP4056 лежит на дне на 2 мм скотче)
-sw_y     = -12;   // окошко выключателя на той же стенке
-sw_w     = 7.5;   // ход рычажка выключателя SS12D00 + запас
-sw_h     = 3.2;
-holder_l = 78;    // держатель одного 18650 (внутренний размер гнезда под него)
-holder_w = 21.5;
-holder_y = 22;    // где лежит держатель (выше центральной стойки)
+bat_l   = 52;      // LiPo 1000–2000 мА·ч, например 103450: 50 x 34 x 10 мм
+bat_w   = 36;
+bat_t   = 10;
 
-// ---------- ручка ----------
-knob_d = 24;
-knob_h = 13;
-shaft_d = 6.2;    // вал энкодера 6 мм с лыской
-shaft_flat = 4.6;
-shaft_depth = 10;
+// ---------- корпус ----------
+wall    = 2.4;
+lip     = 2.0;     // толщина рамки перед экраном
+lid_t   = 2.4;
+r_out   = 6;       // скругление углов
+tilt    = 15;      // наклон часов на подставке, градусов
+stand_base = 3;    // толщина подставки под часами
+$fn     = 48;
 
 // ---------- вычисляемое ----------
-A  = M + 2 * tol + 2 * wall;     // наружный размер передней части
-BI = A + 2 * fit;                // внутренний размер корпуса
-BO = BI + 2 * wall;              // наружный размер корпуса
-F  = diff_t + grid_d;            // толщина передней части
-ledge_z = depth - F;             // на этой высоте лежит передняя часть
-pin_h = ledge_z - 0.3 - foam - back_t;   // стойки, прижимающие матрицу
-space_mid = (back_t + ledge_z - 2) / 2;  // середина свободного места за матрицей
-$fn = 48;
+IW = pcb_w + 2 * tol;              // внутри
+IH = pcb_h + 2 * tol;
+OW = IW + 2 * wall;                // снаружи
+OH = IH + 2 * wall;
+D  = lip + pcb_t + bat_t + 2;      // глубина рамки без крышки
+DT = D + lid_t;                    // глубина часов целиком
+boss = 7;                          // уголки под винты крышки
+boss_z = lip + pcb_t + 1;          // уголки начинаются за платой
 
-echo(str("Передняя часть: ", A, " x ", A, " x ", F, " мм"));
-echo(str("Корпус: ", BO, " x ", BO, " x ", depth, " мм"));
-
-// Передняя часть. Печатается ЛИЦОМ ВНИЗ (как в модели).
-// Белый пластик 0.6 мм -> пауза (M600) -> чёрный до конца: квадратики не будут «перетекать» друг в друга.
-module front() {
-  difference() {
-    translate([-A / 2, -A / 2, 0]) cube([A, A, F]);
-    translate([-(M / 2 + tol), -(M / 2 + tol), diff_t]) cube([M + 2 * tol, M + 2 * tol, F]);
-  }
-  for (k = [0 : N]) {
-    translate([-M / 2 + k * P - grid_w / 2, -M / 2, 0]) cube([grid_w, M, F]);
-    translate([-M / 2, -M / 2 + k * P - grid_w / 2, 0]) cube([M, grid_w, F]);
-  }
+module rbox(w, h, d, r) {          // скруглённый брусок, центр по x/y, от z=0
+  hull() for (x = [-1, 1], y = [-1, 1]) translate([x * (w / 2 - r), y * (h / 2 - r), 0]) cylinder(r = r, h = d);
 }
 
-module slot(w, h, t) {       // скруглённая прорезь w x h, глубина t
-  hull() {
-    translate([-(w - h) / 2, 0, 0]) cylinder(d = h, h = t);
-    translate([ (w - h) / 2, 0, 0]) cylinder(d = h, h = t);
-  }
+// окно под USB-C в стенке рамки
+module usb_cut() {
+  z = usb_z;
+  if (usb_side == "right")  translate([OW / 2 - wall - 1, usb_pos - usb_w / 2, z - usb_h / 2]) cube([wall + 2, usb_w, usb_h]);
+  if (usb_side == "left")   translate([-OW / 2 - 1, usb_pos - usb_w / 2, z - usb_h / 2]) cube([wall + 2, usb_w, usb_h]);
+  if (usb_side == "bottom") translate([usb_pos - usb_w / 2, -OH / 2 - 1, z - usb_h / 2]) cube([usb_w, wall + 2, usb_h]);
+  if (usb_side == "top")    translate([usb_pos - usb_w / 2, OH / 2 - wall - 1, z - usb_h / 2]) cube([usb_w, wall + 2, usb_h]);
 }
 
-// Корпус. Печатается задней стенкой на столе, открытой стороной вверх (как в модели).
-// Ось Y — верх часов, X — вправо (если смотреть спереди).
-module body() {
-  difference() {
-    translate([-BO / 2, -BO / 2, 0]) cube([BO, BO, depth]);
-    translate([-BI / 2, -BI / 2, back_t]) cube([BI, BI, depth]);
-    // энкодер — в верхней стенке
-    translate([enc_x, BO / 2 - wall - 1, space_mid]) rotate([-90, 0, 0]) cylinder(d = enc_d, h = wall + 2);
-    if (battery) {
-      // зарядка (гнездо платы TP4056) и выключатель — в боковой стенке
-      translate([-BO / 2 - 1, usb_y, usb_z]) rotate([0, 90, 0]) rotate([0, 0, 90]) slot(usb_w, usb_h, wall + 2);
-      translate([-BO / 2 - 1, sw_y, space_mid]) rotate([0, 90, 0]) rotate([0, 0, 90]) slot(sw_w, sw_h, wall + 2);
-      // подписи на дне снаружи
-      translate([-BO / 2 + 14, usb_y, -0.01]) mirror([1, 0, 0]) rotate(90)
-        linear_extrude(0.6) text("USB-C", size = 4, halign = "center", valign = "center");
-      translate([-BO / 2 + 14, sw_y, -0.01]) mirror([1, 0, 0]) rotate(90)
-        linear_extrude(0.6) text("ON/OFF", size = 4, halign = "center", valign = "center");
-    } else {
-      // гнездо USB-C для питания — внизу задней стенки
-      translate([0, -BO / 2 + wall + 10, -1]) slot(usb_w, usb_h, back_t + 2);
-      translate([0, -BO / 2 + wall + 16, -0.01]) mirror([1, 0, 0])
-        linear_extrude(0.6) text("5V USB-C", size = 4, halign = "center", valign = "bottom");
-    }
-    // окошко к USB платы ESP32-C3 — чтобы перепрошивать, не разбирая
-    translate([-45, -BO / 2 + wall + 10, -1]) slot(usb_w, usb_h, back_t + 2);
-    translate([-45, -BO / 2 + wall + 16, -0.01]) mirror([1, 0, 0])
-      linear_extrude(0.6) text("PROG", size = 4, halign = "center", valign = "bottom");
-    // крепление на стену
-    if (keyholes) for (x = [-62, 62]) translate([x, 25, -1]) {
-      cylinder(d = 8.5, h = back_t + 2);
-      hull() { cylinder(d = 4.2, h = back_t + 2); translate([0, 9, 0]) cylinder(d = 4.2, h = back_t + 2); }
-    }
-  }
-  // уступ с фаской снизу — печатается без поддержек
-  difference() {
-    translate([-BI / 2, -BI / 2, ledge_z - ledge_w - 1]) cube([BI, BI, ledge_w + 1]);
-    hull() {
-      translate([-(BI / 2 - ledge_w), -(BI / 2 - ledge_w), ledge_z - 1]) cube([BI - 2 * ledge_w, BI - 2 * ledge_w, 2]);
-      translate([-BI / 2 + 0.01, -BI / 2 + 0.01, ledge_z - ledge_w - 1.01]) cube([BI - 0.02, BI - 0.02, 0.01]);
-    }
-  }
-  // гнездо под держатель аккумулятора: бортик 5 мм, держатель кладётся на двусторонний скотч
-  if (battery) translate([0, holder_y, back_t - 0.01]) difference() {
-    translate([-holder_l / 2 - 1.6, -holder_w / 2 - 1.6, 0]) cube([holder_l + 3.2, holder_w + 3.2, 5]);
-    translate([-holder_l / 2, -holder_w / 2, -1]) cube([holder_l, holder_w, 7]);
-    for (x = [-holder_l / 4, holder_l / 4]) translate([x - 2.5, -holder_w, 1.5]) cube([5, 2 * holder_w, 2.2]);   // под стяжки
-  }
-  // стойки, которые прижимают матрицу к решётке
-  for (p = [[-45, -45], [45, -45], [-45, 45], [45, 45], [0, 0]])
-    translate([p[0], p[1], back_t - 0.01]) cylinder(d = 8, h = pin_h);
-}
+function corners() = [for (x = [-1, 1], y = [-1, 1]) [x * (IW / 2 - boss / 2 + 0.2), y * (IH / 2 - boss / 2 + 0.2)]];
 
-// Ручка на энкодер. Печатается верхом вниз (как в модели).
-module knob() {
+// Рамка: печатать лицом вниз (как в файле), без поддержек
+module frame() {
   difference() {
     union() {
-      cylinder(d1 = knob_d - 2, d2 = knob_d, h = 1);
-      translate([0, 0, 1]) cylinder(d = knob_d, h = knob_h - 1);
+      difference() {
+        rbox(OW, OH, D, r_out);
+        translate([0, 0, lip]) rbox(IW, IH, D, max(1, r_out - wall));
+        // окно экрана со скосом наружу
+        translate([win_dx, win_dy, -0.01])
+          hull() {
+            translate([0, 0, lip]) cube([win_w, win_h, 0.02], center = true);
+            cube([win_w + 2 * lip, win_h + 2 * lip, 0.02], center = true);
+          }
+      }
+      // уголки под винты крышки (снизу скос 45° — печатаются без поддержек)
+      for (c = corners()) translate([c[0], c[1], 0])
+        intersection() {
+          hull() {
+            translate([0, 0, boss_z + boss]) cylinder(d = boss, h = D - boss_z - boss);
+            translate([sign(c[0]) * boss / 2, sign(c[1]) * boss / 2, boss_z]) cylinder(d = 0.1, h = D - boss_z);
+          }
+          translate([-c[0], -c[1], 0]) rbox(IW + 1, IH + 1, D, max(1, r_out - wall));
+        }
     }
-    for (i = [0 : 23]) rotate(i * 15) translate([knob_d / 2 + 0.6, 0, -1]) cylinder(d = 2.4, h = knob_h + 2, $fn = 12);
-    translate([0, 0, knob_h - shaft_depth]) intersection() {
-      cylinder(d = shaft_d, h = shaft_depth + 1);
-      translate([-shaft_d / 2, -shaft_d / 2, 0]) cube([shaft_d, shaft_flat, shaft_depth + 1]);
-    }
-    // метка-риска сверху
-    translate([-0.8, knob_d / 2 - 6, -0.01]) cube([1.6, 4.5, 0.6]);
+    for (c = corners()) translate([c[0], c[1], D - 10]) cylinder(d = 2.5, h = 11);   // саморез M3 x 8
+    usb_cut();
   }
 }
 
-// Как всё выглядит в сборе (только для просмотра)
-module assembled() {
-  color("#333") body();
-  color("#f5f5f0") translate([0, 0, depth]) mirror([0, 0, 1]) front();
-  color("#555") translate([enc_x, BO / 2 + 1.5, space_mid]) rotate([-90, 0, 0]) translate([0, 0, knob_h]) mirror([0, 0, 1]) knob();
-}
-
-// Разобранный вид — как всё вставляется
-module exploded() {
-  color("#2b2b2b") body();
-  color("#e9e5da") translate([0, 0, depth + 45]) mirror([0, 0, 1]) front();
-  color("#d35400") translate([enc_x, BO / 2 + 25, space_mid]) rotate([-90, 0, 0]) translate([0, 0, knob_h]) mirror([0, 0, 1]) knob();
-}
-
-// Только для картинки: часы стоят, на экране «07:00»
-D5 = [[14,17,17,17,17,17,14], [31,1,2,4,8,8,8]];   // цифры 0 и 7 (шрифт 5x7)
-module pixel_digit(d, col0, row0) {
-  for (r = [0:6], b = [0:4]) if (floor(D5[d][r] / pow(2, 4 - b)) % 2 == 1)
-    translate([-M / 2 + P * (col0 + b) + 0.6, M / 2 - P * (row0 + r + 1) + 0.6, depth]) cube([P - 1.2, P - 1.2, 0.2]);
-}
-module standing() {
-  rotate([90, 0, 0]) {
-    assembled();
-    color("#ff3b1a") { pixel_digit(0, 2, 0); pixel_digit(1, 8, 0); pixel_digit(0, 2, 8); pixel_digit(0, 8, 8); }
+// гнездо аккумулятора — отдельно, чтобы было понятнее
+module bat_holder() {
+  translate([-(bat_l + 3.2) / 2, -(bat_w + 3.2) / 2, lid_t - 0.01]) difference() {
+    cube([bat_l + 3.2, bat_w + 3.2, 4]);
+    translate([1.6, 1.6, -1]) cube([bat_l, bat_w, 6]);
+    translate([bat_l / 2 - 6, bat_w, -1]) cube([12, 6, 6]);     // выход проводов
   }
 }
 
-if (part == "front") front();
-else if (part == "standing") standing();
-else if (part == "exploded") exploded();
-else if (part == "body") body();
-else if (part == "knob") knob();
-else assembled();
+// Крышка: печатать наружной стороной вниз. Внутри — гнездо аккумулятора.
+module lid_full() {
+  difference() {
+    union() {
+      rbox(OW, OH, lid_t, r_out);
+      translate([0, 0, lid_t - 0.01]) difference() {
+        rbox(IW - 0.6, IH - 0.6, 2, max(1, r_out - wall));
+        translate([0, 0, -1]) rbox(IW - 3.6, IH - 3.6, 4, max(1, r_out - wall - 1.5));
+        for (c = corners()) translate([c[0], c[1], -1]) cylinder(d = boss + 1.5, h = 4);
+      }
+      bat_holder();
+    }
+    for (c = corners()) translate([c[0], c[1], -1]) {
+      cylinder(d = 3.4, h = 10);
+      cylinder(d1 = 6.5, d2 = 3.4, h = 1.6);
+    }
+    // вентиляция над платой (ESP32-S3 с экраном немного греется)
+    for (i = [-3:3]) translate([i * 10, OH / 2 - 14, -1]) hull() {
+      cylinder(d = 3, h = lid_t + 2); translate([0, -6, 0]) cylinder(d = 3, h = lid_t + 2);
+    }
+  }
+}
+
+// Подставка: часы стоят в ней с наклоном tilt. Печатать как в файле.
+// Окошко USB-C остаётся открытым. Если разъём снизу — нужен Г-образный кабель USB-C.
+module stand() {
+  SW = OW * 0.7;                       // ширина подставки
+  Hs = OH * 0.42;                      // высота спинки
+  lift = stand_base + DT * sin(tilt);  // часы стоят на наклонной «полке»
+  Yb = DT * cos(tilt) + Hs * tan(tilt) + 8;
+  difference() {
+    translate([-SW / 2, -8, 0]) cube([SW, 8 + Yb, Hs]);
+    // сами часы (с зазором 0.4 мм)
+    translate([0, 0, lift]) rotate([-tilt, 0, 0])
+      translate([-OW / 2 - 0.4, -0.4, 0]) cube([OW + 0.8, DT + 0.8, OH * 2]);
+    // всё, что перед экраном выше бортика 6 мм, — убрать
+    translate([0, 0, lift]) rotate([-tilt, 0, 0])
+      translate([-SW, -60, 6]) cube([2 * SW, 60, OH * 2]);
+    // спинку делаем рамкой (меньше пластика, и сзади проходит провод)
+    translate([0, 0, lift]) rotate([-tilt, 0, 0])
+      translate([-SW / 2 + 10, DT + 0.3, 8]) cube([SW - 20, 40, OH]);
+  }
+}
+
+module clock_assembled() {
+  color("#2b2f3a") frame();
+  color("#3b4150") translate([0, 0, DT]) mirror([0, 0, 1]) lid_full();
+  color("#111") translate([win_dx, win_dy, lip - 0.5]) cube([win_w, win_h, 0.4], center = true);
+}
+
+if (part == "frame") frame();
+else if (part == "lid") lid_full();
+else if (part == "stand") stand();
+else if (part == "exploded") {
+  color("#2b2f3a") frame();
+  color("#3b4150") translate([0, 0, DT + 30]) mirror([0, 0, 1]) lid_full();
+  color("#d9d9d9") translate([OW + 20, 0, 0]) stand();
+}
+else {   // assembled: часы стоят в подставке
+  color("#d9d9d9") stand();
+  translate([0, 0, stand_base + DT * sin(tilt)]) rotate([-tilt, 0, 0]) translate([0, 0, OH / 2]) rotate([90, 0, 0]) mirror([0, 0, 1]) clock_assembled();
+}

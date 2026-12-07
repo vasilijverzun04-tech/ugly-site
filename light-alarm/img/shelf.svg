@@ -41,12 +41,10 @@
 <text x="211.25" y="498.5" text-anchor="middle" font-size="9.5" fill="#222">питание</text>
 <circle cx="386.25" cy="465.25" r="22" fill="#444"/><circle cx="386.25" cy="465.25" r="9" fill="#888"/>
 <text x="386.25" y="501.25" text-anchor="middle" font-size="11" fill="#222" font-weight="bold">динамик</text>
-<rect x="520" y="370" width="110" height="110" rx="6" fill="#222"/>
-<rect x="526" y="376" width="98" height="98" fill="#eee"/>
-<text x="575" y="420" text-anchor="middle" font-size="30" fill="#ff3b1a" font-weight="bold">07</text>
-<text x="575" y="462" text-anchor="middle" font-size="30" fill="#ff3b1a" font-weight="bold">00</text>
-<rect x="600" y="358" width="18" height="12" rx="3" fill="#555"/>
-<text x="575" y="500" text-anchor="middle" font-size="13" fill="#111" font-weight="bold">часы 16×16 см + крутилка</text>
+<rect x="510" y="410" width="130" height="80" rx="8" fill="#222"/>
+<rect x="518" y="418" width="114" height="64" rx="2" fill="#0c1020"/>
+<text x="575" y="463" text-anchor="middle" font-size="30" fill="#eee" font-weight="bold">07:00</text>
+<text x="575" y="500" text-anchor="middle" font-size="13" fill="#111" font-weight="bold">сенсорные часы 4.3"</text>
 <text x="575" y="516" text-anchor="middle" font-size="12" fill="#555">на другом конце комнаты</text>
 <path d="M 480.2 420.2 A 14 14 0 0 0 480.2 439.8" fill="none" stroke="#0e7490" stroke-width="3"/>
 <path d="M 473.2 413.2 A 24 24 0 0 0 473.2 446.8" fill="none" stroke="#0e7490" stroke-width="3"/>

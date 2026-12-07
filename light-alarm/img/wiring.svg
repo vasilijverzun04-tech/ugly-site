@@ -33,11 +33,11 @@
 <path d="M 310.6 320.6 A 42 42 0 0 0 310.6 379.4" fill="none" stroke="#0e7490" stroke-width="3"/>
 <circle cx="340" cy="350" r="5" fill="#0e7490"/>
 <rect x="20" y="300" width="215" height="110" rx="8" fill="#cffafe" stroke="#0e7490" stroke-width="2"/>
-<text x="127.5" y="322" text-anchor="middle" font-weight="bold" font-size="15">Часы с крутилкой</text>
+<text x="127.5" y="322" text-anchor="middle" font-weight="bold" font-size="15">Часы с экраном 4.3"</text>
 <text x="127.5" y="340" text-anchor="middle" font-size="12" fill="#555">на другом конце комнаты,</text>
 <text x="127.5" y="355" text-anchor="middle" font-size="12" fill="#555">связь по радио (ESP-NOW),</text>
-<text x="127.5" y="370" text-anchor="middle" font-size="12" fill="#555">аккумулятор + USB-C.</text>
-<text x="127.5" y="385" text-anchor="middle" font-size="12" fill="#555">Схема — chasy_wiring.svg</text>
+<text x="127.5" y="370" text-anchor="middle" font-size="12" fill="#555">сенсорный экран, аккумулятор.</text>
+<text x="127.5" y="385" text-anchor="middle" font-size="12" fill="#555">Плата готовая — без пайки</text>
 <rect x="600" y="200" width="150" height="120" rx="8" fill="#ede9fe" stroke="#333" stroke-width="2"/>
 <text x="675.0" y="222" text-anchor="middle" font-weight="bold" font-size="15">74AHCT125</text>
 <text x="675.0" y="240" text-anchor="middle" font-size="12" fill="#555">сдвиг уровня 3.3→5 В</text>
