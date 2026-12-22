@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Гидрошорты</title>
+<meta name="theme-color" content="#06283d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Гидрошорты">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body {
+    background: #06283d; color: #fff;
+    font-family: -apple-system, system-ui, sans-serif;
+    -webkit-user-select: none; user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+  main {
+    min-height: 100%; max-width: 480px; margin: 0 auto;
+    display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 20px;
+    padding: calc(24px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom));
+  }
+  label { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; font-size: 18px; }
+  input {
+    width: 104px; padding: 10px; font: 600 24px/1.2 inherit; font-family: inherit; text-align: center;
+    color: #fff; background: #0d3f5e; border: 2px solid #5f95b3; border-radius: 12px;
+    -webkit-user-select: text; user-select: text;
+  }
+  button { font-family: inherit; color: #fff; border: 0; cursor: pointer; }
+  :focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+  #swim {
+    width: min(76vw, 46vh, 330px); aspect-ratio: 1; border-radius: 50%; flex: none;
+    background: #0077a8; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    transition: transform .1s, background .2s;
+  }
+  #swim:active { transform: scale(.95); }
+  #count { font-size: 92px; font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; }
+  #count.long { font-size: 64px; }
+  #swim small { font-size: 19px; }
+  #status { font-size: 21px; font-weight: 600; text-align: center; min-height: 54px; }
+  .low #swim { background: #a65a00; }
+  .over #swim { background: #c02626; }
+  .row { display: flex; gap: 12px; width: 100%; }
+  .row button { flex: 1; min-height: 50px; font-size: 17px; background: #0d3f5e; border-radius: 12px; }
+  .row button:disabled { opacity: .45; }
+</style>
+</head>
+<body>
+<main>
+  <label for="limit">Сколько раз можно проплыть
+    <input id="limit" type="text" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="—">
+  </label>
+  <button id="swim"><span id="count">0</span><small>+1 заплыв</small></button>
+  <p id="status" role="status"></p>
+  <div class="row">
+    <button id="undo">Отменить −1</button>
+    <button id="reset">Новая пара</button>
+  </div>
+</main>
+<script>
+  const KEY = 'gidro';
+  const $ = id => document.getElementById(id);
+  let state = { limit: 0, used: 0 };
+  try { state = { ...state, ...JSON.parse(localStorage.getItem(KEY)) }; } catch {}
+
+  function plural(n, one, few, many) {
+    const d = n % 10, h = n % 100;
+    if (d === 1 && h !== 11) return one;
+    if (d >= 2 && d <= 4 && (h < 12 || h > 14)) return few;
+    return many;
+  }
+
+  function render() {
+    const { limit, used } = state, left = limit - used;
+    $('count').textContent = used;
+    $('count').classList.toggle('long', used > 999);
+    $('undo').disabled = used === 0;
+    document.body.className = !limit ? '' : left <= 0 ? 'over' : left <= limit * 0.2 ? 'low' : '';
+    $('status').textContent =
+      !limit ? 'Введите лимит вверху' :
+      left > 0 ? `Осталось ${left} ${plural(left, 'раз', 'раза', 'раз')} из ${limit}` :
+      left === 0 ? 'Ресурс исчерпан, пора менять' :
+      `Лимит превышен на ${-left}`;
+  }
+
+  function save() {
+    render();
+    try { localStorage.setItem(KEY, JSON.stringify(state)); }
+    catch { $('status').textContent = 'Не удалось сохранить данные'; }
+  }
+
+  $('limit').value = state.limit || '';
+  $('limit').oninput = e => {
+    e.target.value = e.target.value.replace(/\D/g, '');
+    state.limit = Number(e.target.value);
+    save();
+  };
+  $('limit').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
+  $('swim').onclick = () => { $('limit').blur(); state.used++; save(); };
+  $('undo').onclick = () => { if (state.used) { state.used--; save(); } };
+  $('reset').onclick = () => {
+    if (confirm('Начать новую пару? Счётчик станет 0.')) { state.used = 0; save(); }
+  };
+  render();
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
